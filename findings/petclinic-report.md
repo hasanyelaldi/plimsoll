@@ -1,6 +1,6 @@
 # Plimsoll analysis of `spring-petclinic-microservices`
 
-**3 error, 4 warn, 16 info**
+**4 error, 4 warn, 18 info**
 
 ## Amplification per service
 
@@ -11,6 +11,7 @@ Limit: 10
 | api-gateway | ×1 |
 | customers-service | at least ×3 |
 | genai-service | ×2 |
+| openai | at least ×22 |
 | vets-service | at least ×2 |
 | visits-service | at least ×3 |
 
@@ -18,19 +19,21 @@ Limit: 10
 
 | Severity | Rule | Location | Detail |
 | --- | --- | --- | --- |
+| ERROR | PLM-A1 | openai | at least ×22 (genai-service ×2), limit 10; external callee; by failure class at openai: ×2 for status-409 or status-429 or status-4xx-other, ×22 for any other class |
 | ERROR | PLM-A3 | api-gateway→customers-service (/api/customer/**) | non-idempotent call retried, 2 tries (on reset) |
 | ERROR | PLM-A3 | api-gateway→genai-service | non-idempotent call retried, 2 tries (on reset) |
 | ERROR | PLM-A3 | api-gateway→visits-service (/api/visit/**) | non-idempotent call retried, 2 tries (on reset) |
 | WARN | PLM-A4 | api-gateway→customers-service (/api/customer/**) | zero backoff |
 | WARN | PLM-A4 | api-gateway→genai-service | zero backoff |
 | WARN | PLM-A4 | api-gateway→visits-service (/api/visit/**) | zero backoff |
-| WARN | PLM-C1 | genai-service | Spring AI retry detected, not modelled; edges from genai-service may carry an unseen retry layer |
+| WARN | PLM-A5 | api-gateway→genai-service→openai | retries on 2 edges of one path |
 | INFO | PLM-A1 | customers-service | at least ×3, limit 10; by failure class at customers-service: ×2 for status-409 or status-429 or status-4xx-other, ×3 for any other class; the real value may be higher |
 | INFO | PLM-A1 | vets-service | at least ×2 (genai-service ×2), limit 10; max over 2 alternatives of routes of api-gateway; the real value may be higher |
 | INFO | PLM-A1 | visits-service | at least ×3, limit 10; by failure class at visits-service: ×2 for status-409 or status-429 or status-4xx-other, ×3 for any other class; the real value may be higher |
 | INFO | PLM-A2a | api-gateway→customers-service (/api/customer/**) | cannot evaluate: api-gateway deadline UNKNOWN |
 | INFO | PLM-A2a | api-gateway→genai-service | cannot evaluate: api-gateway deadline UNKNOWN |
 | INFO | PLM-A2a | api-gateway→visits-service (/api/visit/**) | cannot evaluate: api-gateway deadline UNKNOWN |
+| INFO | PLM-A2a | genai-service→openai | cannot evaluate: genai-service→openai layer 1 (spring-ai) perTryTimeout, genai-service deadline UNKNOWN |
 | INFO | PLM-A2b | api-gateway→customers-service (/api/customer/**) | cannot evaluate: customers-service deadline UNKNOWN |
 | INFO | PLM-A2b | api-gateway→customers-service (GET /owners/{ownerId}) | cannot evaluate: customers-service deadline UNKNOWN |
 | INFO | PLM-A2b | api-gateway→genai-service | cannot evaluate: genai-service deadline UNKNOWN |
@@ -41,8 +44,18 @@ Limit: 10
 | INFO | PLM-A4 | api-gateway→customers-service (/api/customer/**) | no jitter |
 | INFO | PLM-A4 | api-gateway→genai-service | no jitter |
 | INFO | PLM-A4 | api-gateway→visits-service (/api/visit/**) | no jitter |
+| INFO | PLM-A4 | genai-service→openai | no jitter |
 
 ## Values used
+
+### ERROR PLM-A1 openai
+
+- api-gateway→genai-service layer 1 (spring-cloud-gateway) totalAttempts = 2 [EXPLICIT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15): retries 1 + 1; spring-petclinic-api-gateway/src/main/resources/application.yml:17]
+- api-gateway→genai-service choice = routes of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/resources/application.yml:21: a request takes the first route whose predicates match (ADR 0012)]
+- genai-service→openai layer 1 (spring-ai) totalAttempts = 11 [LIBRARY_DEFAULT: max-attempts not set in spring.ai.retry; Spring AI 2.0.0-M1 (spring-petclinic-genai-service/pom.xml:142, spring-petclinic-genai-service/pom.xml:20 (spring-ai.version)); spring-ai 2.0.0-M1, 2.0.3 default (verified by oracle), https://github.com/spring-projects/spring-ai/blob/v2.0.0-M1/auto-configurations/common/spring-ai-autoconfigure-retry/src/main/java/org/springframework/ai/retry/autoconfigure/SpringAiRetryAutoConfiguration.java (max-attempts 10 + 1: it counts retries only)]
+- genai-service→openai fanout = UNKNOWN [UNKNOWN: model calls per request: one, plus one per tool round]
+- genai-service→openai layer 1 (spring-ai) retried = not-sent, reset, timeout, status-500, status-502, status-503, status-504, status-5xx-other [LIBRARY_DEFAULT: Spring AI retries TransientAiException and ResourceAccessException; classes: spring-ai 2.0.0-M1, 2.0.3 default (verified by oracle), https://github.com/spring-projects/spring-ai/blob/v2.0.0-M1/auto-configurations/common/spring-ai-autoconfigure-retry/src/main/java/org/springframework/ai/retry/autoconfigure/SpringAiRetryAutoConfiguration.java; spring-ai spring-web 7.0 default (verified by source), https://github.com/spring-projects/spring-framework/blob/v7.0.1/spring-web/src/main/java/org/springframework/web/client/DefaultRestClient.java]
+- **depends-on-unknown: genai-service→openai fanout**
 
 ### ERROR PLM-A3 api-gateway→customers-service (/api/customer/**)
 
@@ -77,9 +90,10 @@ Limit: 10
 - api-gateway→visits-service (/api/visit/**) layer 1 (spring-cloud-gateway) totalAttempts = 2 [EXPLICIT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15): retries 1 + 1; spring-petclinic-api-gateway/src/main/resources/application.yml:17]
 - api-gateway→visits-service (/api/visit/**) layer 1 (spring-cloud-gateway) backoff = 0 ms [LIBRARY_DEFAULT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15): no backoff, retries follow each other without waiting; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by doc), https://docs.spring.io/spring-cloud-gateway/reference/spring-cloud-gateway-server-webflux/gatewayfilter-factories/retry-factory.html]
 
-### WARN PLM-C1 genai-service
+### WARN PLM-A5 api-gateway→genai-service→openai
 
-- genai-service Spring AI retry = dependency org.springframework.ai:spring-ai-starter-model-* [EXPLICIT: spring-petclinic-genai-service/pom.xml:27; https://docs.spring.io/spring-ai/reference/api/chat/openai-chat.html]
+- api-gateway→genai-service layer 1 (spring-cloud-gateway) totalAttempts = 2 [EXPLICIT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15): retries 1 + 1; spring-petclinic-api-gateway/src/main/resources/application.yml:17]
+- genai-service→openai layer 1 (spring-ai) totalAttempts = 11 [LIBRARY_DEFAULT: max-attempts not set in spring.ai.retry; Spring AI 2.0.0-M1 (spring-petclinic-genai-service/pom.xml:142, spring-petclinic-genai-service/pom.xml:20 (spring-ai.version)); spring-ai 2.0.0-M1, 2.0.3 default (verified by oracle), https://github.com/spring-projects/spring-ai/blob/v2.0.0-M1/auto-configurations/common/spring-ai-autoconfigure-retry/src/main/java/org/springframework/ai/retry/autoconfigure/SpringAiRetryAutoConfiguration.java (max-attempts 10 + 1: it counts retries only)]
 
 ### INFO PLM-A1 customers-service
 
@@ -140,6 +154,16 @@ Limit: 10
 - api-gateway→visits-service (/api/visit/**) layer 1 (spring-cloud-gateway) maxBackoff = 0 ms [LIBRARY_DEFAULT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15): no backoff, retries follow each other without waiting; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by doc), https://docs.spring.io/spring-cloud-gateway/reference/spring-cloud-gateway-server-webflux/gatewayfilter-factories/retry-factory.html]
 - api-gateway deadline = UNKNOWN [UNKNOWN: api-gateway has no edges hint; set 'deadline:' in the edges-hint.yaml of api-gateway (ADR 0009)]
 - **depends-on-unknown: api-gateway deadline**
+
+### INFO PLM-A2a genai-service→openai
+
+- genai-service→openai layer 1 (spring-ai) totalAttempts = 11 [LIBRARY_DEFAULT: max-attempts not set in spring.ai.retry; Spring AI 2.0.0-M1 (spring-petclinic-genai-service/pom.xml:142, spring-petclinic-genai-service/pom.xml:20 (spring-ai.version)); spring-ai 2.0.0-M1, 2.0.3 default (verified by oracle), https://github.com/spring-projects/spring-ai/blob/v2.0.0-M1/auto-configurations/common/spring-ai-autoconfigure-retry/src/main/java/org/springframework/ai/retry/autoconfigure/SpringAiRetryAutoConfiguration.java (max-attempts 10 + 1: it counts retries only)]
+- genai-service→openai layer 1 (spring-ai) perTryTimeout = UNKNOWN [UNKNOWN: the read timeout of the RestClient OpenAiApi uses is not collected (spring-ai 2.0.0-M1 - 2.0.0-M4 default (verified by source), https://github.com/spring-projects/spring-ai/blob/v2.0.0-M1/models/spring-ai-openai/src/main/java/org/springframework/ai/openai/OpenAiChatModel.java)]
+- genai-service→openai layer 1 (spring-ai) backoff = 2 s [LIBRARY_DEFAULT: backoff.initial-interval not set in spring.ai.retry; Spring AI 2.0.0-M1 (spring-petclinic-genai-service/pom.xml:142, spring-petclinic-genai-service/pom.xml:20 (spring-ai.version)); spring-ai 2.0.0-M1, 2.0.3 default (verified by oracle), https://github.com/spring-projects/spring-ai/blob/v2.0.0-M1/auto-configurations/common/spring-ai-autoconfigure-retry/src/main/java/org/springframework/ai/retry/autoconfigure/SpringAiRetryProperties.java]
+- genai-service→openai layer 1 (spring-ai) multiplier = 5.0 [LIBRARY_DEFAULT: backoff.multiplier not set in spring.ai.retry; Spring AI 2.0.0-M1 (spring-petclinic-genai-service/pom.xml:142, spring-petclinic-genai-service/pom.xml:20 (spring-ai.version)); spring-ai 2.0.0-M1, 2.0.3 default (verified by oracle), https://github.com/spring-projects/spring-ai/blob/v2.0.0-M1/auto-configurations/common/spring-ai-autoconfigure-retry/src/main/java/org/springframework/ai/retry/autoconfigure/SpringAiRetryProperties.java]
+- genai-service→openai layer 1 (spring-ai) maxBackoff = 180 s [LIBRARY_DEFAULT: backoff.max-interval not set in spring.ai.retry; Spring AI 2.0.0-M1 (spring-petclinic-genai-service/pom.xml:142, spring-petclinic-genai-service/pom.xml:20 (spring-ai.version)); spring-ai 2.0.0-M1, 2.0.3 default (verified by oracle), https://github.com/spring-projects/spring-ai/blob/v2.0.0-M1/auto-configurations/common/spring-ai-autoconfigure-retry/src/main/java/org/springframework/ai/retry/autoconfigure/SpringAiRetryProperties.java]
+- genai-service deadline = UNKNOWN [UNKNOWN: genai-service has no edges hint; set 'deadline:' in the edges-hint.yaml of genai-service (ADR 0009)]
+- **depends-on-unknown: genai-service deadline, genai-service→openai layer 1 (spring-ai) perTryTimeout**
 
 ### INFO PLM-A2b api-gateway→customers-service (/api/customer/**)
 
@@ -207,6 +231,11 @@ Limit: 10
 - api-gateway→visits-service (/api/visit/**) layer 1 (spring-cloud-gateway) totalAttempts = 2 [EXPLICIT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15): retries 1 + 1; spring-petclinic-api-gateway/src/main/resources/application.yml:17]
 - api-gateway→visits-service (/api/visit/**) layer 1 (spring-cloud-gateway) jitter = false [LIBRARY_DEFAULT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15): jitter not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by doc), https://docs.spring.io/spring-cloud-gateway/reference/spring-cloud-gateway-server-webflux/gatewayfilter-factories/retry-factory.html]
 
+### INFO PLM-A4 genai-service→openai
+
+- genai-service→openai layer 1 (spring-ai) totalAttempts = 11 [LIBRARY_DEFAULT: max-attempts not set in spring.ai.retry; Spring AI 2.0.0-M1 (spring-petclinic-genai-service/pom.xml:142, spring-petclinic-genai-service/pom.xml:20 (spring-ai.version)); spring-ai 2.0.0-M1, 2.0.3 default (verified by oracle), https://github.com/spring-projects/spring-ai/blob/v2.0.0-M1/auto-configurations/common/spring-ai-autoconfigure-retry/src/main/java/org/springframework/ai/retry/autoconfigure/SpringAiRetryAutoConfiguration.java (max-attempts 10 + 1: it counts retries only)]
+- genai-service→openai layer 1 (spring-ai) jitter = false [LIBRARY_DEFAULT: Spring AI sets no jitter; spring-ai 2.0.0-M1, 2.0.3 default (verified by oracle), https://github.com/spring-projects/spring-ai/blob/v2.0.0-M1/auto-configurations/common/spring-ai-autoconfigure-retry/src/main/java/org/springframework/ai/retry/autoconfigure/SpringAiRetryAutoConfiguration.java]
+
 ## Circuit breakers
 
 ### api-gateway→vets-service spring-cloud-gateway
@@ -272,6 +301,7 @@ Source: collected from 8 service modules.
 | customers-service | spring-petclinic-customers-service/pom.xml, spring-petclinic-customers-service/src/main/java/, spring-petclinic-customers-service/src/main/resources/application.yml |
 | discovery-server | spring-petclinic-discovery-server/pom.xml, spring-petclinic-discovery-server/src/main/java/, spring-petclinic-discovery-server/src/main/resources/application.yml |
 | genai-service | spring-petclinic-genai-service/pom.xml, spring-petclinic-genai-service/src/main/java/, spring-petclinic-genai-service/src/main/resources/application.yml |
+| openai | none (no module in the directory) |
 | spring-petclinic-config-server | spring-petclinic-config-server/pom.xml, spring-petclinic-config-server/src/main/java/, spring-petclinic-config-server/src/main/resources/application.yml |
 | vets-service | spring-petclinic-vets-service/pom.xml, spring-petclinic-vets-service/src/main/java/, spring-petclinic-vets-service/src/main/resources/application.yml |
 | visits-service | spring-petclinic-visits-service/pom.xml, spring-petclinic-visits-service/src/main/java/, spring-petclinic-visits-service/src/main/resources/application.yml |
@@ -288,6 +318,7 @@ Istio manifests: none.
 | api-gateway→vets-service | /api/vet/** | spring-cloud-gateway | spring-cloud-gateway |
 | api-gateway→visits-service | /api/visit/** | spring-cloud-gateway | spring-cloud-gateway |
 | api-gateway→visits-service | GET /pets/visits | resilience4j, http-client | resilience4j, http-client |
+| genai-service→openai | POST /v1/chat/completions | spring-ai | spring-ai |
 | genai-service→vets-service | GET /vets | resilience4j, http-client | http-client |
 
 ### Sources not read
@@ -327,6 +358,7 @@ Istio manifests: none.
 - api-gateway: spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/application/VisitsServiceClient.java:44: the TimeLimiter (10 s) of Spring Cloud CircuitBreaker 'getOwnerDetails' (spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/boundary/web/ApiGatewayController.java:60) wraps visitsServiceClient.getVisitsForPets(owner.getPetIds()) bounds the request to visits-service
 - api-gateway: spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/boundary/web/ApiGatewayController.java:60: the run of Spring Cloud CircuitBreaker 'getOwnerDetails' (spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/boundary/web/ApiGatewayController.java:60) wraps visitsServiceClient.getVisitsForPets(owner.getPetIds()) has a fallback (throwable -> emptyVisitsForPets()), so a failure there is answered, not passed on; the analysis still counts it as passed on (fail-close)
 - api-gateway: spring-petclinic-api-gateway/src/main/resources/application.yml:45: CircuitBreaker 'genaiCircuitBreaker' (route genai-service filters[1]) on route genai-service is a further breaker; a layer carries one (ADR 0015), so only CircuitBreaker 'defaultCircuitBreaker' (default-filters[0]) is listed
+- genai-service: genai-service→openai: Spring AI 2.0.0-M1 (spring-petclinic-genai-service/pom.xml:142, spring-petclinic-genai-service/pom.xml:20 (spring-ai.version)): OpenAiChatModel.call retries the request with the RetryTemplate; stream() does not retry, and tool calls run after each response, each tool round being another model call (spring-ai 2.0.0-M1 - 2.0.0-M4 default (verified by source), https://github.com/spring-projects/spring-ai/blob/v2.0.0-M1/models/spring-ai-openai/src/main/java/org/springframework/ai/openai/OpenAiChatModel.java)
 - genai-service: spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIDataProvider.java:44: org.springframework.samples.petclinic.genai.AIDataProvider#getAllOwners calls GET {?}/owners through RestClient with a host computed at run time (getCustomerServiceUri() + "/owners"); not an edge
 - genai-service: spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIDataProvider.java:72: org.springframework.samples.petclinic.genai.AIDataProvider#addPetToOwner calls POST {?}/owners/{ownerId}/pets through RestClient with a host computed at run time (getCustomerServiceUri() + "/owners/" + ownerId + "/pets"); not an edge
 - genai-service: spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIDataProvider.java:81: org.springframework.samples.petclinic.genai.AIDataProvider#addOwnerToPetclinic calls POST {?}/owners through RestClient with a host computed at run time (getCustomerServiceUri() + "/owners"); not an edge
