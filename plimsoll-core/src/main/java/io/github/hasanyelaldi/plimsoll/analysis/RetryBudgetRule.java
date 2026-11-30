@@ -16,8 +16,9 @@ import java.util.List;
  * {@code W_k = k × perTry + Σ_{j=1..k-1} min(initial × multiplier^(j-1), maxBackoff)}.
  * If {@code W_n > deadline(caller)}: WARN, "k of n tries fit" with k the largest such that {@code W_k ≤ deadline}.
  *
- * <p>Unknown inputs are never guessed. A missing perTryTimeout, totalAttempts or caller deadline means the
- * rule cannot run (INFO). A missing initial backoff is taken as zero and a missing multiplier as 1 (it is
+ * <p>Unknown inputs are never guessed. A missing totalAttempts or caller deadline means the rule cannot run (INFO).
+ * A missing perTryTimeout alone gives the backoff as a lower bound of the budget: WARN when that already exceeds
+ * the deadline, INFO otherwise (#112). A missing initial backoff is taken as zero and a missing multiplier as 1 (it is
  * never below 1), which makes W a lower bound; a missing maxBackoff with a growing backoff is taken as no cap,
  * which makes W an upper bound. The wording says which.
  *
@@ -62,12 +63,16 @@ final class RetryBudgetRule {
         require(p.totalAttempts(), name + " totalAttempts", missing);
         require(p.perTryTimeout(), name + " perTryTimeout", missing);
         require(caller.deadline(), caller.name() + " deadline", missing);
+        if (missing.equals(List.of(name + " perTryTimeout"))) {
+            backoffOnly(p, n(p), caller, where, prefix, name, values, out);
+            return;
+        }
         if (!missing.isEmpty()) {
             out.add(Attempts.cannotEvaluate(ID, where, prefix, values, missing));
             return;
         }
 
-        int n = p.totalAttempts().value();
+        int n = n(p);
         String deadlineText = Durations.format(caller.deadline().value());
         if (Durations.isUnlimited(p.perTryTimeout().value())) {
             out.add(new Finding(ID, Severity.WARN, where,
@@ -138,6 +143,52 @@ final class RetryBudgetRule {
                             + ", " + fit + " of " + n + " tries fit",
                     values, unknowns));
         }
+    }
+
+    private static int n(RetryPolicy p) {
+        return p.totalAttempts().value();
+    }
+
+    /**
+     * #112: the per-try timeout is unknown, the rest is known. With {@code perTry = 0}, {@code W_k} is the backoff
+     * alone, a lower bound of the real budget. If that already exceeds the deadline: WARN, "at most k of n tries fit",
+     * with the per-try timeout named as unknown. Otherwise the rule cannot say anything (INFO, as before). The lower
+     * bound needs a known initial backoff, and a known maxBackoff when the backoff grows past the first wait; an
+     * unknown multiplier is taken as 1 (it is never below 1).
+     */
+    private static void backoffOnly(RetryPolicy p, int n, Service caller, String where, String prefix, String name,
+            List<UsedValue> values, List<Finding> out) {
+        boolean multiplierUnknown = !p.multiplier().isKnown();
+        double multiplier = multiplierUnknown ? 1 : p.multiplier().value();
+        boolean capNeeded = multiplier > 1 && n > 2;
+        if (!p.initialBackoff().isKnown() || (capNeeded && !p.maxBackoff().isKnown())) {
+            out.add(Attempts.cannotEvaluate(ID, where, prefix, values, List.of(name + " perTryTimeout")));
+            return;
+        }
+        double initial = p.initialBackoff().value().toNanos();
+        double cap = capNeeded ? p.maxBackoff().value().toNanos() : Double.MAX_VALUE;
+        double deadline = caller.deadline().value().toNanos();
+        double budget = 0;
+        int fit = 1; // W_1 >= 0 is not bounded from below: one try may always fit
+        for (int t = 2; t <= n; t++) {
+            budget += Math.min(initial * Math.pow(multiplier, t - 2), cap);
+            if (budget <= deadline) {
+                fit = t;
+            }
+        }
+        if (budget <= deadline) {
+            out.add(Attempts.cannotEvaluate(ID, where, prefix, values, List.of(name + " perTryTimeout")));
+            return;
+        }
+        List<String> unknowns = new ArrayList<>(List.of(name + " perTryTimeout"));
+        if (multiplierUnknown && n > 2) {
+            unknowns.add(name + " multiplier");
+        }
+        out.add(new Finding(ID, Severity.WARN, where,
+                prefix + "budget at least " + Durations.format(toDuration(budget)) + " (backoff alone) > deadline "
+                        + Durations.format(caller.deadline().value()) + ", at most " + fit + " of " + n
+                        + " tries fit",
+                values, unknowns));
     }
 
     private static void require(Val<?> val, String name, List<String> missing) {

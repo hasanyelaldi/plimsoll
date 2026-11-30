@@ -8,6 +8,9 @@ the report format and the rules.
 
 ### Analysis
 
+- PLM-A2a with an unknown per-try timeout (#112): the backoff alone is a lower bound of the budget; when it
+  already exceeds the caller's deadline, `WARN` "budget at least … (backoff alone) > deadline …, at most k of n tries
+  fit", tagged `depends-on-unknown`. Otherwise the finding stays `INFO`.
 - PLM-C2 Declared configuration differs from what runs (ADR 0016, #25): `WARN`, one finding per service and
   setting, with the declared value and the one that runs, each with its source.
 - Failure classes (ADR 0014, #24): a layer records which failures it retries and what it passes on once it gives up.
