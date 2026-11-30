@@ -91,6 +91,51 @@ class RetryBudgetRuleTest {
     }
 
     @Test
+    void unknownPerTryTimeoutWithABackoffLongerThanTheDeadlineIsAWarning() {
+        // #112, the Spring AI defaults: waits 2, 10, 50, then 180 s x 7 = 1322 s > 10 s; W_2 >= 2 s, W_3 >= 12 s
+        List<Finding> f = a2a(spec("10s",
+                "{ kind: spring-ai, maxAttempts: 10, backoff: 2s, multiplier: 5, maxBackoff: 3m, jitter: false }"));
+        assertThat(f).singleElement().satisfies(x -> {
+            assertThat(x.severity()).isEqualTo(Severity.WARN);
+            assertThat(x.detail()).isEqualTo(
+                    "budget at least 1322 s (backoff alone) > deadline 10 s, at most 2 of 11 tries fit");
+            assertThat(x.unknowns()).containsExactly("a→b layer 1 (spring-ai) perTryTimeout");
+        });
+    }
+
+    @Test
+    void unknownPerTryTimeoutWithABackoffThatFitsStaysInfo() {
+        // waits 100 ms x 2 = 200 ms <= 3 s: the per-try timeout decides, so nothing can be said
+        List<Finding> f = a2a(spec("3s", "{ kind: generic, totalAttempts: 3, backoff: 100ms }"));
+        assertThat(f).singleElement().satisfies(x -> assertThat(x.severity()).isEqualTo(Severity.INFO));
+    }
+
+    @Test
+    void unknownPerTryTimeoutWithZeroBackoffStaysInfo() {
+        List<Finding> f = a2a(spec("1ms", "{ kind: generic, totalAttempts: 5, backoff: 0ms }"));
+        assertThat(f).singleElement().satisfies(x -> assertThat(x.detail())
+                .isEqualTo("cannot evaluate: a→b layer 1 (generic) perTryTimeout UNKNOWN"));
+    }
+
+    @Test
+    void unknownPerTryTimeoutNeedsAKnownCapWhenTheBackoffGrows() {
+        // maxBackoff UNKNOWN could cap the waits at anything: no lower bound beyond the first wait is safe
+        List<Finding> grows = a2a(spec("1s", "{ kind: generic, totalAttempts: 3, backoff: 600ms, multiplier: 2 }"));
+        assertThat(grows).singleElement().satisfies(x -> assertThat(x.severity()).isEqualTo(Severity.INFO));
+        // one wait only: the cap does not matter, 2 s > 1 s, the first try may fit, the second may not
+        List<Finding> one = a2a(spec("1s", "{ kind: generic, totalAttempts: 2, backoff: 2s, multiplier: 2 }"));
+        assertThat(one).singleElement().satisfies(x -> assertThat(x.detail())
+                .isEqualTo("budget at least 2 s (backoff alone) > deadline 1 s, at most 1 of 2 tries fit"));
+    }
+
+    @Test
+    void unknownPerTryTimeoutAndBackoffCannotBeEvaluated() {
+        List<Finding> f = a2a(spec("1s", "{ kind: generic, totalAttempts: 3 }"));
+        assertThat(f).singleElement().satisfies(x -> assertThat(x.detail())
+                .isEqualTo("cannot evaluate: a→b layer 1 (generic) perTryTimeout UNKNOWN"));
+    }
+
+    @Test
     void unknownCallerDeadlineCannotBeEvaluated() {
         List<Finding> f = findings(analyze("""
                 services: { a: { entry: true }, b: {} }

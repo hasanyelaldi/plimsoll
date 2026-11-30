@@ -230,7 +230,7 @@ Runs on real projects, with a hand check of every finding: [spring-petclinic-mic
 | Rule | Checks | Severity |
 | --- | --- | --- |
 | **PLM-A1** Amplification | How many requests one entry request can cause at each service, assuming every try fails and the failure propagates upward. The attempts of an edge's layers multiply; paths through different callers add up; alternatives (`choice`) take the largest. A cycle reachable from an entry is `UNBOUNDED`. | `ERROR` above `--max-amp` |
-| **PLM-A2a** Retry budget exceeds the caller's deadline | Time for all tries and backoffs, `k × perTry + Σ backoff`, against the caller's deadline; reports how many tries actually fit. | `WARN` |
+| **PLM-A2a** Retry budget exceeds the caller's deadline | Time for all tries and backoffs, `k × perTry + Σ backoff`, against the caller's deadline; reports how many tries actually fit. With an unknown per-try timeout, the backoff alone is a lower bound: if it already exceeds the deadline, at most k of n tries fit. | `WARN` |
 | **PLM-A2b** Abandoned work | The callee may work longer (its deadline) than the caller waits for one try, so the callee keeps working after the caller gave up. | `WARN` if the edge retries, else `INFO` |
 | **PLM-A3** Retry on a non-idempotent edge | A call that is not idempotent (e.g. `POST`, per RFC 9110) is retried on a failure the callee may have processed. Retried only when the request was not sent: `INFO`. | `ERROR` |
 | **PLM-A4** Backoff hygiene | Retries with zero backoff; retries without jitter. | `WARN`; `INFO` |
