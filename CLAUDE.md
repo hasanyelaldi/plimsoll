@@ -49,7 +49,7 @@ plimsoll-collectors/  read real config into the model: Spring Boot properties, R
 plimsoll-cli/     picocli entry point: `plimsoll analyze <spec-or-dir>` (a directory is collected; a Coverage section lists the files read per service, the layer kinds searched and found per edge, and the configuration it did not read (config imports and config server, profile documents and activations, other config files, placeholders under collected prefixes) under Sources not read; then collector notes sorted in a Notes section; several repositories are analysed by checking them out side by side under one directory, ADR 0010)
 examples/         hand-written specs; checkout.yaml is the canonical demo and acceptance test
 findings/         runs on real testbeds (pinned commit, generated report, hand check, gaps); petclinic.md for #9, trainticket.md for #28
-docs/adr/         decisions in MADR format (0001–0019 below)
+docs/adr/         decisions in MADR format (0001–0020 below)
 kb/defaults/      library defaults knowledge base, one YAML file per library
 kb/detectors/     patterns of mechanisms no collector models (PLM-C1); `Detector` in `…collect.detect`
 ```
@@ -158,11 +158,11 @@ After the findings, a Coverage section says `Source: hand-written spec; every la
 - Oracle tests live in `plimsoll-core/src/test/java/.../oracle`. They run real Resilience4j with a failing supplier and count calls; use a fake clock or zero waits, never real sleeps.
 - No network, no LLM, no sleeping in tests.
 
-## Current milestone: v0.2
+## Current milestone: v0.3
 
-v0.1.0 was released on 8 Nov 2026. v0.2 starts with Plimsoll in CI: SARIF output (#75), then the GitHub Action (#76). Other [v0.2 milestone](https://github.com/hasanyelaldi/plimsoll/milestone/2) issues wait until the maintainer picks them.
+v0.1.0 was released on 8 Nov 2026. v0.2 brought Plimsoll in CI (SARIF #75, GitHub Action #76) and deeper semantics; its remaining issues (#26, #40) stay parked. v0.3 is OpenTelemetry trace ingestion (#114, ADR 0020): traces are read next to the configured graph, never into it. Planned PRs: ADR 0020; OTLP JSON reader, `--traces` and PLM-C3; observed tries and amplification with PLM-C4 and the A1 detail; petclinic findings. [v0.3 milestone](https://github.com/hasanyelaldi/plimsoll/milestone/3).
 
-Out of scope until the maintainer says otherwise: the LLM layer, OpenTelemetry ingestion (v0.2, after #76), an HTML report, Linkerd, queue consumers, cloud SDKs, the dynamic fault-injection harness, performance what-if (module 2).
+Out of scope until the maintainer says otherwise: the LLM layer, an HTML report, Linkerd, queue consumers, cloud SDKs, the dynamic fault-injection harness, performance what-if (module 2).
 
 ## Defaults knowledge base
 
@@ -206,6 +206,7 @@ Seed entries, all `verified_by: none` until checked against primary sources:
 - 0017 Istio data plane mode: namespace, workload and Service labels give each caller's mode (sidecar, ambient, none, `UNKNOWN`) and each callee's waypoint; no Istio layer for a caller without a proxy or an ambient caller to a callee without a waypoint; unknown keeps the layer with a note; no labels anywhere changes nothing.
 - 0018 Mesh HTTPRoutes (Service parents) are read as Istio converts them, only when Istio manifests or data plane labels are there; `retry` without `attempts` is `UNKNOWN` (its default depends on the Gateway API CRDs); a VirtualService or a mesh default next to them is a candidate under the several-routes rule.
 - 0019 External callees (`Service.external`, spec `external: true`): outside the system, never an entry, no outgoing edges, deadline `UNKNOWN` unless a spec gives one; A1 counts them against the same limit (detail `external callee`), A2b gives no finding for one without a deadline.
+- 0020 Traces as an input (`--traces <file>`, OTLP JSON, no network): observed calls are compared with the configured graph, never put into it; new `Source.OBSERVED` (a sample, never a bound; evidence `<file>:<line> (trace …, span …)`); a call is a client span in A with the nearest server span of a graph service B ≠ A under it (proxy spans passed through); figures are the max over requests of tries per request on an edge and of observed amplification; PLM-C3 observed call not in the graph, PLM-C4 observed more than the graph allows; A1 keeps its bound and adds "observed up to ×n".
 
 ## Related work (cite it, do not duplicate it)
 
