@@ -1,5 +1,6 @@
 package io.github.hasanyelaldi.plimsoll.io;
 
+import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
@@ -55,6 +56,22 @@ public final class YamlTree {
             return docs;
         } catch (IOException e) {
             throw new InvalidSpecException(fileName + ": invalid YAML: " + firstLine(e.getMessage()), e);
+        }
+    }
+
+    /**
+     * Parses a stream of JSON values: one value, or several separated by whitespace, such as newline-delimited JSON
+     * (ADR 0020). Lines count from the start of the text.
+     */
+    public static List<Node> parseJsonValues(String json, String fileName) {
+        try (JsonParser p = new JsonFactory().createParser(json)) {
+            List<Node> values = new ArrayList<>();
+            while (p.nextToken() != null) {
+                values.add(read(p, fileName));
+            }
+            return values;
+        } catch (IOException e) {
+            throw new InvalidSpecException(fileName + ": invalid JSON: " + firstLine(e.getMessage()), e);
         }
     }
 

@@ -4,6 +4,7 @@ import io.github.hasanyelaldi.plimsoll.model.ConfigDifference;
 import io.github.hasanyelaldi.plimsoll.model.Detection;
 import io.github.hasanyelaldi.plimsoll.model.Edge;
 import io.github.hasanyelaldi.plimsoll.model.Layer;
+import io.github.hasanyelaldi.plimsoll.model.ObservedCall;
 import io.github.hasanyelaldi.plimsoll.model.ServiceGraph;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +29,16 @@ public final class Analyzer {
      */
     public static AnalysisResult analyze(ServiceGraph graph, AnalysisOptions options, List<Detection> detections,
             List<ConfigDifference> differences) {
+        return analyze(graph, options, detections, differences, List.of());
+    }
+
+    /**
+     * @param detections  mechanisms found by the collectors but not modelled (PLM-C1)
+     * @param differences settings whose effective value differs from the declared one (PLM-C2, ADR 0016)
+     * @param observed    calls seen in traces (PLM-C3, ADR 0020); never put into the graph
+     */
+    public static AnalysisResult analyze(ServiceGraph graph, AnalysisOptions options, List<Detection> detections,
+            List<ConfigDifference> differences, List<ObservedCall> observed) {
         List<Finding> findings = new ArrayList<>();
         AmplificationRule.Outcome amplification = AmplificationRule.evaluate(graph, options);
         findings.addAll(amplification.findings());
@@ -38,6 +49,7 @@ public final class Analyzer {
         findings.addAll(LayeredRetryRule.evaluate(graph));
         findings.addAll(UncollectedMechanismRule.evaluate(detections));
         findings.addAll(EffectiveConfigRule.evaluate(differences));
+        findings.addAll(ObservedCallRule.evaluate(graph, observed));
         findings.sort(Finding.ORDER);
         return new AnalysisResult(amplification.services(), findings, breakers(graph));
     }

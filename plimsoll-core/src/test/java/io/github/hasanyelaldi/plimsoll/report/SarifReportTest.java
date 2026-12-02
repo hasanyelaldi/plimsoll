@@ -154,6 +154,16 @@ class SarifReportTest {
     }
 
     @Test
+    void anObservedValueIsLocatedAtItsTraceFileLine() throws IOException {
+        JsonNode r = only(render(finding("orders→ledger",
+                new UsedValue("orders→ledger", "call", Source.OBSERVED,
+                        "traces/run1.json:17 (trace 0af7651916cd43dd8448eb211c80319c, span 00f067aa0ba902b7)")),
+                Collected.SPEC));
+        assertThat(primary(r)).isEqualTo("traces/run1.json:17");
+        assertThat(r.at("/properties/values/0/source").asText()).isEqualTo("OBSERVED");
+    }
+
+    @Test
     void pathsAreUriEncoded() throws IOException {
         JsonNode r = only(render(finding("a→b",
                 new UsedValue("a deadline", "1 s", Source.EXPLICIT, "my svc/edges-hint.yaml:4")), Collected.SPEC));
@@ -198,7 +208,7 @@ class SarifReportTest {
                 ids.add((String) id.get(null));
             }
         }
-        assertThat(ids).hasSize(8);
+        assertThat(ids).hasSize(9);
         assertThat(described).containsExactlyInAnyOrderElementsOf(ids);
     }
 }

@@ -8,6 +8,10 @@ the report format and the rules.
 
 ### Analysis
 
+- PLM-C3 Observed call not in the graph (ADR 0020, #114): a call between two services that traces show and the
+  graph has no edge for: `WARN`, one finding per pair, with the number of calls and the first three spans. Values
+  counted in traces carry the new source `OBSERVED` (`<file>:<line> (trace …, span …)`); they are a sample, never a
+  bound, and never go into the graph, so every other rule computes what it did.
 - PLM-A2a with an unknown per-try timeout (#112): the backoff alone is a lower bound of the budget; when it
   already exceeds the caller's deadline, `WARN` "budget at least … (backoff alone) > deadline …, at most k of n tries
   fit", tagged `depends-on-unknown`. Otherwise the finding stays `INFO`.
@@ -116,6 +120,12 @@ the report format and the rules.
 
 ### CLI and report
 
+- `--traces <file>` (ADR 0020, #114): OTLP JSON traces, one object or newline-delimited batches as the Collector's
+  `file` exporter writes them; repeatable, for a spec or a directory, no network. A call is a client span with a
+  server span of another service of the graph under it; spans of other names, such as Envoy sidecars, are passed
+  through, and without a server span the first label of `server.address` names the callee. Coverage lists each file
+  under Traces read with its `service.name`s that match no service; client spans that reach no service and graph
+  edges no trace shows are notes. Invalid OTLP JSON is exit code 2.
 - Text and Markdown reports list the circuit breakers after the findings, each value with its source (#22). No rule
   reads them yet, and SARIF output is unchanged.
 - SARIF: `tool.driver` carries the Plimsoll version (`version`, `semanticVersion`), so code scanning can tell when

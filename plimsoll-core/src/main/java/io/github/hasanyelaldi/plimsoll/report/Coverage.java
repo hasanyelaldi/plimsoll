@@ -12,9 +12,10 @@ import java.util.List;
  * @param manifests     Istio manifests read for the whole graph
  * @param edges         per edge, the layer kinds searched for and the ones found
  * @param unreadSources configuration referred to or shipped but not read
+ * @param traces        trace files read (ADR 0020); empty without {@code --traces}
  */
 public record Coverage(String source, List<ServiceSources> services, List<String> manifests, List<EdgeSearch> edges,
-        List<UnreadSource> unreadSources) {
+        List<UnreadSource> unreadSources, List<TraceFile> traces) {
 
     public static final Coverage SPEC = new Coverage(
             "hand-written spec; every layer is taken as written, nothing was collected",
@@ -25,6 +26,30 @@ public record Coverage(String source, List<ServiceSources> services, List<String
         manifests = List.copyOf(manifests);
         edges = List.copyOf(edges);
         unreadSources = List.copyOf(unreadSources);
+        traces = List.copyOf(traces);
+    }
+
+    public Coverage(String source, List<ServiceSources> services, List<String> manifests, List<EdgeSearch> edges,
+            List<UnreadSource> unreadSources) {
+        this(source, services, manifests, edges, unreadSources, List.of());
+    }
+
+    /** This coverage with {@code traces} as the trace files read. */
+    public Coverage withTraces(List<TraceFile> traces) {
+        return new Coverage(source, services, manifests, edges, unreadSources, traces);
+    }
+
+    /**
+     * @param file      as named in evidence
+     * @param traces    distinct trace ids in the file
+     * @param spans     spans in the file
+     * @param unmatched {@code service.name}s that name no service of the graph, sorted, each with its span count,
+     *                  e.g. {@code istio-proxy (4 spans)}; their spans are passed through, never counted
+     */
+    public record TraceFile(String file, int traces, int spans, List<String> unmatched) {
+        public TraceFile {
+            unmatched = List.copyOf(unmatched);
+        }
     }
 
     /** @param read files and directories read for {@code service}; empty when the directory has no module for it */
