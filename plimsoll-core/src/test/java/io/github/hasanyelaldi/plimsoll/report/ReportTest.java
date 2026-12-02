@@ -205,6 +205,31 @@ class ReportTest {
     }
 
     @Test
+    void traceFilesReadAreListedLastInCoverage() {
+        Coverage coverage = Coverage.SPEC.withTraces(List.of(
+                new Coverage.TraceFile("traces/run1.json", 3, 17, List.of("istio-proxy (4 spans)", "web (1 span)")),
+                new Coverage.TraceFile("traces/run2.json", 1, 1, List.of())));
+        Collected collected = new Collected(coverage, List.of());
+        assertThat(ReportFormat.TEXT.render(result(), "demo", AnalysisOptions.defaults(), collected)).contains("""
+
+                Coverage
+                  Source: hand-written spec; every layer is taken as written, nothing was collected
+                  Traces read
+                    traces/run1.json: 3 traces, 17 spans; not in the graph: istio-proxy (4 spans), web (1 span)
+                    traces/run2.json: 1 trace, 1 span; not in the graph: none
+
+                Summary: """);
+        assertThat(ReportFormat.MARKDOWN.render(result(), "demo", AnalysisOptions.defaults(), collected)).endsWith("""
+
+                ### Traces read
+
+                - traces/run1.json: 3 traces, 17 spans; not in the graph: istio-proxy (4 spans), web (1 span)
+                - traces/run2.json: 1 trace, 1 span; not in the graph: none
+                """);
+        assertThat(Coverage.SPEC.traces()).isEmpty();
+    }
+
+    @Test
     void coverageListsSourcesReadLayerKindsSearchedAndSourcesNotReadBeforeNotes() {
         Coverage coverage = new Coverage("collected from 2 service modules",
                 List.of(new ServiceSources("gw", List.of("gw/pom.xml", "gw/src/main/resources/application.yml")),

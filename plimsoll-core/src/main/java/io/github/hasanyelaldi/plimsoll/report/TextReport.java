@@ -96,6 +96,13 @@ final class TextReport {
                         .append("  ").append(u.reference()).append("  (").append(u.evidence()).append(")\n");
             }
         }
+
+        if (!c.traces().isEmpty()) {
+            out.append("  Traces read\n");
+            for (Coverage.TraceFile t : c.traces()) {
+                out.append("    ").append(Reports.traceFile(t)).append('\n');
+            }
+        }
     }
 
     private static String pad(String s, int width) {

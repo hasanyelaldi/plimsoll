@@ -33,6 +33,13 @@ final class Reports {
         return s.read().isEmpty() ? "none (no module in the directory)" : String.join(", ", s.read());
     }
 
+    /** {@code traces.json: 3 traces, 17 spans; not in the graph: istio-proxy (4 spans)} */
+    static String traceFile(Coverage.TraceFile t) {
+        return t.file() + ": " + t.traces() + (t.traces() == 1 ? " trace, " : " traces, ") + t.spans()
+                + (t.spans() == 1 ? " span" : " spans") + "; not in the graph: "
+                + (t.unmatched().isEmpty() ? "none" : String.join(", ", t.unmatched()));
+    }
+
     static String manifests(Coverage c) {
         return c.manifests().isEmpty() ? "none" : String.join(", ", c.manifests());
     }

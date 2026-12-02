@@ -8,6 +8,11 @@ public enum Source {
     LIBRARY_DEFAULT,
     /** Proposed by an LLM; never used silently. */
     INFERRED,
+    /**
+     * Counted in traces of the running system (ADR 0020): a sample, never a bound. Evidence is
+     * {@code <file>:<line> (trace <traceId>, span <spanId>)}. Never stored in a {@code ServiceGraph} field.
+     */
+    OBSERVED,
     /** Not known. The value is {@code null}; analyses must not guess it. */
     UNKNOWN
 }

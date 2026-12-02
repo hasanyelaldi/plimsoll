@@ -7,10 +7,12 @@ import io.github.hasanyelaldi.plimsoll.analysis.Severity;
 import io.github.hasanyelaldi.plimsoll.collect.ProjectCollector;
 import io.github.hasanyelaldi.plimsoll.collect.detect.Detector;
 import io.github.hasanyelaldi.plimsoll.collect.kb.DefaultsKb;
+import io.github.hasanyelaldi.plimsoll.collect.otel.TraceCalls;
 import io.github.hasanyelaldi.plimsoll.io.InvalidSpecException;
 import io.github.hasanyelaldi.plimsoll.io.SpecLoader;
 import io.github.hasanyelaldi.plimsoll.model.ConfigDifference;
 import io.github.hasanyelaldi.plimsoll.model.Detection;
+import io.github.hasanyelaldi.plimsoll.model.ObservedCall;
 import io.github.hasanyelaldi.plimsoll.model.ServiceGraph;
 import io.github.hasanyelaldi.plimsoll.report.Collected;
 import io.github.hasanyelaldi.plimsoll.report.ReportFormat;
@@ -64,6 +66,12 @@ final class AnalyzeCommand implements Callable<Integer> {
                     + "Its values replace the declared ones; each difference is a PLM-C2 finding (ADR 0016).")
     List<String> effective = new ArrayList<>();
 
+    @Option(names = "--traces", paramLabel = "<file>",
+            description = "OTLP JSON traces of the running system, one object or newline-delimited batches; "
+                    + "repeatable. Calls they show are compared with the graph, never put into it: a call with no "
+                    + "edge is a PLM-C3 finding (ADR 0020).")
+    List<Path> traces = new ArrayList<>();
+
     @Option(names = "--format", paramLabel = "<format>", defaultValue = "TEXT",
             description = "Report format: ${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE}).")
     ReportFormat format;
@@ -91,6 +99,7 @@ final class AnalyzeCommand implements Callable<Integer> {
         Collected collected = Collected.SPEC;
         List<Detection> detections = List.of();
         List<ConfigDifference> differences = List.of();
+        List<ObservedCall> observed = List.of();
         try {
             if (Files.isDirectory(input)) {
                 ProjectCollector.Result project = ProjectCollector.collect(input, DefaultsKb.classpath(),
@@ -102,12 +111,20 @@ final class AnalyzeCommand implements Callable<Integer> {
             } else {
                 graph = SpecLoader.load(input);
             }
+            if (!traces.isEmpty()) {
+                Path root = Files.isDirectory(input) ? input : input.toAbsolutePath().normalize().getParent();
+                TraceCalls.Result read = TraceCalls.read(root, traces, graph);
+                observed = read.calls();
+                List<String> notes = new ArrayList<>(collected.notes());
+                notes.addAll(read.notes());
+                collected = new Collected(collected.coverage().withTraces(read.files()), notes);
+            }
         } catch (InvalidSpecException e) {
             spec.commandLine().getErr().println("error: " + e.getMessage());
             return INVALID_INPUT;
         }
         AnalysisOptions options = new AnalysisOptions(maxAmplification);
-        AnalysisResult result = Analyzer.analyze(graph, options, detections, differences);
+        AnalysisResult result = Analyzer.analyze(graph, options, detections, differences, observed);
         spec.commandLine().getOut().print(format.render(result, name(input), options, collected));
         spec.commandLine().getOut().flush();
         return result.hasFindingAtLeast(failOn) ? FINDINGS : OK;

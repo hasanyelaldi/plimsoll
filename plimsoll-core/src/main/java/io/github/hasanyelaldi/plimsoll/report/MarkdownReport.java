@@ -92,6 +92,13 @@ final class MarkdownReport {
                         .append(cell(u.reference())).append("` | ").append(cell(u.evidence())).append(" |\n");
             }
         }
+
+        if (!c.traces().isEmpty()) {
+            out.append("\n### Traces read\n\n");
+            for (Coverage.TraceFile t : c.traces()) {
+                out.append("- ").append(cell(Reports.traceFile(t))).append('\n');
+            }
+        }
         if (!collected.notes().isEmpty()) {
             out.append("\n## Notes\n\n");
             for (String n : collected.notes()) {

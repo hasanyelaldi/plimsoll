@@ -1,0 +1,149 @@
+package io.github.hasanyelaldi.plimsoll.collect.otel;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.hasanyelaldi.plimsoll.io.InvalidSpecException;
+import io.github.hasanyelaldi.plimsoll.io.SpecLoader;
+import io.github.hasanyelaldi.plimsoll.model.ObservedCall;
+import io.github.hasanyelaldi.plimsoll.model.ServiceGraph;
+import io.github.hasanyelaldi.plimsoll.report.Coverage.TraceFile;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** ADR 0020: calls between services of the graph, with proxies passed through. */
+class TraceCallsTest {
+
+    private static final int SERVER = OtlpSpans.KIND_SERVER;
+    private static final int CLIENT = OtlpSpans.KIND_CLIENT;
+
+    private static final ServiceGraph GRAPH = SpecLoader.parse("""
+            services:
+              gateway: { entry: true }
+              orders: {}
+              payments: {}
+            edges:
+              - { from: gateway, to: orders, layers: [ { kind: generic, totalAttempts: 1 } ] }
+              - { from: orders, to: payments, layers: [ { kind: generic, totalAttempts: 1 } ] }
+            """, "spec.yaml");
+
+    @TempDir
+    Path dir;
+
+    private static TraceCalls.Result extract(Otlp... batches) {
+        StringBuilder json = new StringBuilder();
+        for (Otlp b : batches) {
+            json.append(b.json()).append('\n');
+        }
+        return TraceCalls.extract(List.of("t.json"), OtlpSpans.parse(json.toString(), "t.json"), GRAPH);
+    }
+
+    private static String evidence(int line, int span) {
+        return ObservedCall.evidence("t.json", line, Otlp.TRACE, Otlp.id(span));
+    }
+
+    @Test
+    void aClientSpanWithAServerSpanOfAnotherServiceUnderItIsACall() {
+        TraceCalls.Result r = extract(new Otlp()
+                .span("gateway", 1, 0, SERVER)
+                .span("gateway", 2, 1, CLIENT)
+                .span("orders", 3, 2, SERVER, "http.request.method", "GET", "http.route", "/orders/{id}"));
+        assertThat(r.calls()).containsExactly(new ObservedCall("gateway", "orders", "GET /orders/{id}", Otlp.TRACE,
+                Otlp.id(3), evidence(1, 3)));
+        assertThat(r.notes()).containsExactly("orders→payments: in the graph, no call in traces");
+    }
+
+    @Test
+    void proxySpansArePassedThroughAndEachTryThatReachedTheCalleeIsOneCall() {
+        TraceCalls.Result r = extract(
+                new Otlp().span("orders", 1, 0, SERVER).span("orders", 2, 1, CLIENT, "http.method", "POST"),
+                new Otlp().span("istio-proxy", 3, 2, CLIENT).span("istio-proxy", 4, 3, SERVER)
+                        .span("istio-proxy", 5, 2, CLIENT).span("istio-proxy", 6, 5, SERVER),
+                new Otlp().span("payments", 7, 4, SERVER, "http.method", "POST")
+                        .span("payments", 8, 6, SERVER, "http.method", "POST"));
+        assertThat(r.calls()).extracting(ObservedCall::from, ObservedCall::to, ObservedCall::operation,
+                ObservedCall::spanId).containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("orders", "payments", "POST", Otlp.id(7)),
+                        org.assertj.core.groups.Tuple.tuple("orders", "payments", "POST", Otlp.id(8)));
+        assertThat(r.calls().get(0).evidence()).isEqualTo(evidence(3, 7));
+        assertThat(r.files()).containsExactly(new TraceFile("t.json", 1, 8, List.of("istio-proxy (4 spans)")));
+    }
+
+    @Test
+    void withoutAServerSpanTheFirstLabelOfTheServerAddressNamesTheCallee() {
+        TraceCalls.Result r = extract(new Otlp()
+                .span("orders", 1, 0, SERVER)
+                .span("orders", 2, 1, CLIENT, "server.address", "payments.shop.svc.cluster.local",
+                        "http.request.method", "POST")
+                .span("orders", 3, 1, CLIENT, "net.peer.name", "gateway", "http.method", "GET")
+                .span("orders", 4, 1, CLIENT, "server.address", "api.stripe.com")
+                .span("orders", 5, 1, CLIENT, "server.address", "api.stripe.com")
+                .span("orders", 6, 1, CLIENT)
+                .span("orders", 7, 1, CLIENT, "server.address", "orders"));
+        assertThat(r.calls()).containsExactly(
+                new ObservedCall("orders", "gateway", "GET", Otlp.TRACE, Otlp.id(3), evidence(1, 3)),
+                new ObservedCall("orders", "payments", "POST", Otlp.TRACE, Otlp.id(2), evidence(1, 2)));
+        assertThat(r.notes()).containsExactly(
+                "gateway→orders: in the graph, no call in traces",
+                "orders: 1 client span to orders, which names no service of the graph (first: " + evidence(1, 7) + ")",
+                "orders: 1 client span with no server span of the graph under them and no server.address (first: "
+                        + evidence(1, 6) + ")",
+                "orders: 2 client spans to api.stripe.com, which names no service of the graph (first: "
+                        + evidence(1, 4) + ")");
+    }
+
+    @Test
+    void anHttpClientInstrumentedTwiceCountsTheInnerSpanOnly() {
+        TraceCalls.Result r = extract(new Otlp()
+                .span("gateway", 1, 0, SERVER)
+                .span("gateway", 2, 1, CLIENT, "server.address", "orders")
+                .span("gateway", 3, 2, CLIENT)
+                .span("orders", 4, 3, SERVER));
+        assertThat(r.calls()).extracting(ObservedCall::spanId).containsExactly(Otlp.id(4));
+    }
+
+    @Test
+    void selfCallsMessagingAndUnmatchedCallersStartNoCall() {
+        TraceCalls.Result r = extract(new Otlp()
+                .span("orders", 1, 0, SERVER)
+                .span("orders", 2, 1, CLIENT)
+                .span("orders", 3, 2, SERVER)
+                .span("orders", 4, 1, 4, "server.address", "payments")
+                .span("web", 5, 0, CLIENT)
+                .span("gateway", 6, 5, SERVER));
+        assertThat(r.calls()).isEmpty();
+        assertThat(r.files().get(0).unmatched()).containsExactly("web (1 span)");
+    }
+
+    @Test
+    void spansExportedTwiceCountOnceAndOrderDoesNotMatter() {
+        Otlp batch = new Otlp().span("gateway", 2, 0, CLIENT).span("orders", 3, 2, SERVER);
+        TraceCalls.Result twice = extract(batch, batch);
+        assertThat(twice.calls()).hasSize(1);
+        assertThat(twice.calls().get(0).evidence()).isEqualTo(evidence(1, 3));
+
+        Otlp a = new Otlp().span("gateway", "1".repeat(32), 2, 0, CLIENT).span("orders", "1".repeat(32), 3, 2, SERVER);
+        Otlp b = new Otlp().span("gateway", "2".repeat(32), 2, 0, CLIENT).span("orders", "2".repeat(32), 3, 2, SERVER);
+        assertThat(extract(a, b).calls()).extracting(ObservedCall::traceId)
+                .isEqualTo(extract(b, a).calls().stream().map(ObservedCall::traceId).toList())
+                .containsExactly("1".repeat(32), "2".repeat(32));
+    }
+
+    @Test
+    void filesAreNamedRelativeToTheRootAndUnreadableOnesAreInvalidInput() throws IOException {
+        Files.createDirectories(dir.resolve("traces"));
+        Path file = Files.writeString(dir.resolve("traces/run.json"),
+                new Otlp().span("gateway", 2, 0, CLIENT).span("orders", 3, 2, SERVER).json());
+        TraceCalls.Result r = TraceCalls.read(dir, List.of(file), GRAPH);
+        assertThat(r.files()).extracting(TraceFile::file).containsExactly("traces/run.json");
+        assertThat(r.calls().get(0).evidence()).startsWith("traces/run.json:1 (trace ");
+
+        assertThatThrownBy(() -> TraceCalls.read(dir, List.of(dir.resolve("missing.json")), GRAPH))
+                .isInstanceOf(InvalidSpecException.class).hasMessageStartingWith("--traces ")
+                .hasMessageContaining("cannot read");
+    }
+}
