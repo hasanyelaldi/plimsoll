@@ -66,6 +66,31 @@ class AnalyzeTracesTest {
     }
 
     @Test
+    void moreTriesThanTheGraphAllowsIsPlmC4AndA1ShowsWhatWasObserved() throws IOException {
+        Path spec = checkout();
+        StringBuilder batch = new StringBuilder("{\"resourceSpans\":[").append(span("gateway", 1, 0, 2)).append(',')
+                .append(span("gateway", 2, 1, 3));
+        for (int id = 3; id <= 6; id++) { // four tries on gateway→orders, which allows 3
+            batch.append(',').append(span("orders", id, 2, 2));
+        }
+        batch.append(',').append(span("orders", 7, 3, 3)).append(',').append(span("payments", 8, 7, 2))
+                .append(',').append(span("payments", 9, 8, 3)).append(',').append(span("ledger", 10, 9, 2))
+                .append(',').append(span("ledger", 11, 9, 2)).append("]}");
+        Path traces = Files.writeString(dir.resolve("traces.json"), batch);
+
+        Result r = run("analyze", spec.toString(), "--traces", traces.toString());
+        assertThat(r.err()).isEmpty();
+        assertThat(r.out())
+                .contains("  ERROR  PLM-A1   ledger  ×27 (orders ×3, payments ×9), limit 10; observed up to ×2\n")
+                .contains("  WARN   PLM-C4   gateway→orders  observed 4 tries in one request of gateway, the graph "
+                        + "allows 3\n")
+                .contains("  WARN   PLM-C4   orders  observed ×4 in one request, PLM-A1 bound ×3\n")
+                .contains("Summary: 2 error, 9 warn, 2 info\n")
+                .doesNotContain("PLM-C3");
+        assertThat(r.out()).contains("\n  ledger    ×27\n");
+    }
+
+    @Test
     void theFailOnThresholdCountsC3LikeAnyWarning() throws IOException {
         Path spec = checkout();
         Path traces = Files.writeString(dir.resolve("t.json"),

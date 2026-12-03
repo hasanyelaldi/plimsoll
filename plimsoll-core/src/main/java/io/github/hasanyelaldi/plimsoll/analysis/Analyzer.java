@@ -35,12 +35,14 @@ public final class Analyzer {
     /**
      * @param detections  mechanisms found by the collectors but not modelled (PLM-C1)
      * @param differences settings whose effective value differs from the declared one (PLM-C2, ADR 0016)
-     * @param observed    calls seen in traces (PLM-C3, ADR 0020); never put into the graph
+     * @param observed    calls seen in traces (PLM-C3, PLM-C4 and the PLM-A1 detail, ADR 0020); never put into the
+     *                    graph
      */
     public static AnalysisResult analyze(ServiceGraph graph, AnalysisOptions options, List<Detection> detections,
             List<ConfigDifference> differences, List<ObservedCall> observed) {
         List<Finding> findings = new ArrayList<>();
-        AmplificationRule.Outcome amplification = AmplificationRule.evaluate(graph, options);
+        ObservedFigures figures = ObservedFigures.of(observed);
+        AmplificationRule.Outcome amplification = AmplificationRule.evaluate(graph, options, figures);
         findings.addAll(amplification.findings());
         findings.addAll(RetryBudgetRule.evaluate(graph));
         findings.addAll(AbandonedWorkRule.evaluate(graph));
@@ -50,6 +52,7 @@ public final class Analyzer {
         findings.addAll(UncollectedMechanismRule.evaluate(detections));
         findings.addAll(EffectiveConfigRule.evaluate(differences));
         findings.addAll(ObservedCallRule.evaluate(graph, observed));
+        findings.addAll(ObservedExcessRule.evaluate(graph, figures, amplification.services()));
         findings.sort(Finding.ORDER);
         return new AnalysisResult(amplification.services(), findings, breakers(graph));
     }

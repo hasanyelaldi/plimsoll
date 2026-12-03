@@ -63,6 +63,11 @@ final class AmplificationRule {
     private AmplificationRule() {}
 
     static Outcome evaluate(ServiceGraph graph, AnalysisOptions options) {
+        return evaluate(graph, options, ObservedFigures.NONE);
+    }
+
+    /** @param observed figures from traces, added to the detail of a finding; they change no figure (ADR 0020) */
+    static Outcome evaluate(ServiceGraph graph, AnalysisOptions options, ObservedFigures observed) {
         List<Edge> edges = graph.edges();
         List<String> entries = graph.services().values().stream()
                 .filter(Service::entry)
@@ -116,9 +121,9 @@ final class AmplificationRule {
             BigInteger value = run.load().get(v);
             services.add(new ServiceAmplification(v, run.entry(), value, false, unknown));
             if (value.compareTo(BigInteger.valueOf(options.maxAmplification())) > 0) {
-                findings.add(loadFinding(v, run, runs, all, graph, options, Severity.ERROR));
+                findings.add(loadFinding(v, run, runs, all, graph, options, observed, Severity.ERROR));
             } else if (!unknown.isEmpty()) {
-                findings.add(loadFinding(v, run, runs, all, graph, options, Severity.INFO));
+                findings.add(loadFinding(v, run, runs, all, graph, options, observed, Severity.INFO));
             }
         }
         return new Outcome(services, findings);
@@ -313,7 +318,7 @@ final class AmplificationRule {
     // ---- findings -------------------------------------------------------------
 
     private static Finding loadFinding(String v, Run run, List<Run> runs, Graph<String, Integer> all,
-            ServiceGraph graph, AnalysisOptions options, Severity severity) {
+            ServiceGraph graph, AnalysisOptions options, ObservedFigures observed, Severity severity) {
         List<Edge> edges = graph.edges();
         Set<String> ancestors = walk(Set.of(v), run.dag(), true, x -> true);
         Set<Integer> chosen = chosen(v, run, edges);
@@ -353,6 +358,7 @@ final class AmplificationRule {
         if (!byClass.isEmpty()) {
             detail.append("; ").append(byClass);
         }
+        List<UsedValue> seen = observed(v, all, graph, observed, detail);
         if (severity == Severity.INFO) {
             detail.append("; the real value may be higher");
         }
@@ -368,7 +374,40 @@ final class AmplificationRule {
                 values.addAll(Attempts.conditionValues(graph.location(edges.get(i)), edges.get(i)));
             }
         }
+        values.addAll(seen);
         return new Finding(ID, severity, v, detail.toString(), values, List.copyOf(run.unknowns().get(v)));
+    }
+
+    /**
+     * "; observed up to ×5" when traces show calls at {@code v}, and "; observed up to 3 tries per request on u→v" for
+     * each edge into {@code v} with an UNKNOWN fanout that traces show (ADR 0020). Appends to {@code detail} and
+     * returns the values used.
+     */
+    private static List<UsedValue> observed(String v, Graph<String, Integer> all, ServiceGraph graph,
+            ObservedFigures observed, StringBuilder detail) {
+        List<UsedValue> values = new ArrayList<>();
+        ObservedFigures.Figure calls = observed.amplification().get(v);
+        if (calls != null) {
+            detail.append("; observed up to ×").append(calls.count());
+            values.add(calls.value(v + " calls in one request"));
+        }
+        Set<String> pairs = new TreeSet<>();
+        for (int i : all.incomingEdgesOf(v)) {
+            Edge e = graph.edges().get(i);
+            if (!e.fanout().isKnown()) {
+                pairs.add(ObservedFigures.pair(e.from(), e.to()));
+            }
+        }
+        for (String pair : pairs) {
+            ObservedFigures.Figure tries = observed.tries().get(pair);
+            if (tries != null) {
+                String from = pair.substring(0, pair.indexOf('→'));
+                detail.append("; observed up to ").append(tries.count())
+                        .append(tries.count() == 1 ? " try" : " tries").append(" per request on ").append(pair);
+                values.add(tries.value(pair + " tries in one request of " + from));
+            }
+        }
+        return values;
     }
 
     /**

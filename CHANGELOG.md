@@ -12,6 +12,10 @@ the report format and the rules.
   graph has no edge for: `WARN`, one finding per pair, with the number of calls and the first three spans. Values
   counted in traces carry the new source `OBSERVED` (`<file>:<line> (trace …, span …)`); they are a sample, never a
   bound, and never go into the graph, so every other rule computes what it did.
+- PLM-C4 Observed more than the graph allows (ADR 0020, #114): `WARN` when traces show more tries on an edge in one
+  request of the caller than the graph's attempt counts and fanout allow, or more calls at a service in one request
+  than PLM-A1's bound, when the graph's values are known. PLM-A1 keeps its figure and severity and adds "observed up
+  to ×n", and for an edge into the service with an unknown fanout, the tries per request traces show on it.
 - PLM-A2a with an unknown per-try timeout (#112): the backoff alone is a lower bound of the budget; when it
   already exceeds the caller's deadline, `WARN` "budget at least … (backoff alone) > deadline …, at most k of n tries
   fit", tagged `depends-on-unknown`. Otherwise the finding stays `INFO`.

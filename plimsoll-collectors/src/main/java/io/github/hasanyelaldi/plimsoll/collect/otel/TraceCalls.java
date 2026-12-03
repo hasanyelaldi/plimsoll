@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +33,8 @@ import java.util.TreeSet;
  * client span with a client span of the same service as a child (an HTTP client instrumented twice) is left to the
  * inner one, which is the try on the wire. A client span with no callee under it is a call to its
  * {@code server.address} ({@code net.peer.name} before semconv 1.23) when that host's first label names a service of
- * the graph; otherwise it is a note. Spans of other kinds (producer, consumer, internal) start no call.
+ * the graph; otherwise it is a note. Spans of other kinds (producer, consumer, internal) start no call. Each call
+ * names the request of its caller and the request the system served, so the core can count per request.
  */
 public final class TraceCalls {
 
@@ -111,10 +113,12 @@ public final class TraceCalls {
                         && client.service().equals(c.service()))) {
                     continue;
                 }
+                String[] context = context(client, trace, services);
                 List<Span> callees = callees(client, children, services);
                 if (!callees.isEmpty()) {
                     for (Span callee : callees) {
-                        calls.add(call(client.service(), callee.service(), serverOperation(callee), callee));
+                        calls.add(call(client.service(), callee.service(), serverOperation(callee), callee,
+                                context));
                     }
                     continue;
                 }
@@ -122,7 +126,7 @@ public final class TraceCalls {
                 String label = host == null ? null : host.split("\\.", 2)[0];
                 if (label != null && services.contains(label) && !label.equals(client.service())) {
                     calls.add(call(client.service(), label, client.attribute("http.request.method", "http.method"),
-                            client));
+                            client, context));
                 } else {
                     unreached.computeIfAbsent(client.service() + "\u0000" + (host == null ? "" : host),
                             k -> new ArrayList<>()).add(client);
@@ -172,8 +176,35 @@ public final class TraceCalls {
         return found;
     }
 
-    private static ObservedCall call(String from, String to, String operation, Span span) {
-        return new ObservedCall(from, to, operation, span.traceId(), span.spanId(), evidence(span));
+    /**
+     * The request of the client's service the call was made for (the nearest server span of a graph service above
+     * the client span, when it is the client's service) and the request the system served (the outermost server span
+     * of a graph service above it). Without one, the topmost span above the client span in the trace stands for it.
+     */
+    private static String[] context(Span client, Map<String, Span> trace, Set<String> services) {
+        String request = null;
+        String entry = null;
+        boolean nearest = true;
+        String top = client.spanId();
+        Set<String> seen = new HashSet<>(Set.of(client.spanId()));
+        Span s = client;
+        while (s.parentSpanId() != null && trace.containsKey(s.parentSpanId()) && seen.add(s.parentSpanId())) {
+            s = trace.get(s.parentSpanId());
+            top = s.spanId();
+            if (s.kind() == OtlpSpans.KIND_SERVER && s.service() != null && services.contains(s.service())) {
+                if (nearest && s.service().equals(client.service())) {
+                    request = s.spanId();
+                }
+                nearest = false;
+                entry = s.spanId();
+            }
+        }
+        return new String[] {request != null ? request : top, entry != null ? entry : top};
+    }
+
+    private static ObservedCall call(String from, String to, String operation, Span span, String[] context) {
+        return new ObservedCall(from, to, operation, span.traceId(), span.spanId(), evidence(span), context[0],
+                context[1]);
     }
 
     private static String evidence(Span s) {
