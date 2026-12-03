@@ -53,7 +53,7 @@ class TraceCallsTest {
                 .span("gateway", 2, 1, CLIENT)
                 .span("orders", 3, 2, SERVER, "http.request.method", "GET", "http.route", "/orders/{id}"));
         assertThat(r.calls()).containsExactly(new ObservedCall("gateway", "orders", "GET /orders/{id}", Otlp.TRACE,
-                Otlp.id(3), evidence(1, 3)));
+                Otlp.id(3), evidence(1, 3), Otlp.id(1), Otlp.id(1)));
         assertThat(r.notes()).containsExactly("orders→payments: in the graph, no call in traces");
     }
 
@@ -85,8 +85,10 @@ class TraceCallsTest {
                 .span("orders", 6, 1, CLIENT)
                 .span("orders", 7, 1, CLIENT, "server.address", "orders"));
         assertThat(r.calls()).containsExactly(
-                new ObservedCall("orders", "gateway", "GET", Otlp.TRACE, Otlp.id(3), evidence(1, 3)),
-                new ObservedCall("orders", "payments", "POST", Otlp.TRACE, Otlp.id(2), evidence(1, 2)));
+                new ObservedCall("orders", "gateway", "GET", Otlp.TRACE, Otlp.id(3), evidence(1, 3), Otlp.id(1),
+                        Otlp.id(1)),
+                new ObservedCall("orders", "payments", "POST", Otlp.TRACE, Otlp.id(2), evidence(1, 2), Otlp.id(1),
+                        Otlp.id(1)));
         assertThat(r.notes()).containsExactly(
                 "gateway→orders: in the graph, no call in traces",
                 "orders: 1 client span to orders, which names no service of the graph (first: " + evidence(1, 7) + ")",
@@ -94,6 +96,39 @@ class TraceCallsTest {
                         + evidence(1, 6) + ")",
                 "orders: 2 client spans to api.stripe.com, which names no service of the graph (first: "
                         + evidence(1, 4) + ")");
+    }
+
+    @Test
+    void eachCallKnowsTheRequestOfItsCallerAndTheRequestTheSystemServed() {
+        TraceCalls.Result r = extract(new Otlp()
+                .span("web", 1, 0, CLIENT)
+                .span("gateway", 2, 1, SERVER)
+                .span("gateway", 3, 2, CLIENT)
+                .span("istio-proxy", 4, 3, SERVER)
+                .span("orders", 5, 4, SERVER)
+                .span("orders", 6, 5, 1)
+                .span("orders", 7, 6, CLIENT)
+                .span("payments", 8, 7, SERVER)
+                .span("orders", 9, 0, 1)
+                .span("orders", 10, 9, CLIENT)
+                .span("payments", 11, 10, SERVER));
+        assertThat(r.calls()).extracting(ObservedCall::spanId, ObservedCall::request, ObservedCall::entry)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(Otlp.id(5), Otlp.id(2), Otlp.id(2)),
+                        // Through an internal span to the nearest server span of orders.
+                        org.assertj.core.groups.Tuple.tuple(Otlp.id(8), Otlp.id(5), Otlp.id(2)),
+                        // A job with no server span above it: its topmost span stands for both.
+                        org.assertj.core.groups.Tuple.tuple(Otlp.id(11), Otlp.id(9), Otlp.id(9)));
+    }
+
+    @Test
+    void aClientSpanUnderAServerSpanOfAnotherServiceIsARequestOfItsOwnTopmostSpan() {
+        TraceCalls.Result r = extract(new Otlp()
+                .span("gateway", 1, 0, SERVER)
+                .span("orders", 2, 1, CLIENT)
+                .span("payments", 3, 2, SERVER));
+        assertThat(r.calls()).extracting(ObservedCall::request, ObservedCall::entry)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(Otlp.id(1), Otlp.id(1)));
     }
 
     @Test

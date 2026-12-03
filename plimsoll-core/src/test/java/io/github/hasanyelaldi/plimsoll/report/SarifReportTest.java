@@ -208,7 +208,7 @@ class SarifReportTest {
                 ids.add((String) id.get(null));
             }
         }
-        assertThat(ids).hasSize(9);
+        assertThat(ids).hasSize(10);
         assertThat(described).containsExactlyInAnyOrderElementsOf(ids);
     }
 }

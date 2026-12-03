@@ -12,9 +12,14 @@ import java.util.Objects;
  * @param traceId   lowercase hex
  * @param spanId    the span that shows the call: the callee's server span, or the client span without one
  * @param evidence  {@code <file>:<line> (trace <traceId>, span <spanId>)}
+ * @param request   the request of {@code from} the call was made for: the nearest server span of {@code from} above
+ *                  the client span, else the topmost span above it in the trace; {@code null} counts the call as a
+ *                  request of its own
+ * @param entry     the request the system served: the outermost server span of a graph service above the client
+ *                  span, else the topmost span above it; {@code null} counts the call as a request of its own
  */
 public record ObservedCall(String from, String to, String operation, String traceId, String spanId,
-        String evidence) {
+        String evidence, String request, String entry) {
 
     /** From, then to, then trace id, then span id. */
     public static final Comparator<ObservedCall> ORDER = Comparator.comparing(ObservedCall::from)
@@ -28,6 +33,21 @@ public record ObservedCall(String from, String to, String operation, String trac
         Objects.requireNonNull(traceId, "traceId");
         Objects.requireNonNull(spanId, "spanId");
         Objects.requireNonNull(evidence, "evidence");
+    }
+
+    /** A call whose request and entry are not known: each counts as a request of its own. */
+    public ObservedCall(String from, String to, String operation, String traceId, String spanId, String evidence) {
+        this(from, to, operation, traceId, spanId, evidence, null, null);
+    }
+
+    /** {@link #request()}, or the call's own span id without one. */
+    public String requestOrSelf() {
+        return request != null ? request : spanId;
+    }
+
+    /** {@link #entry()}, or the call's own span id without one. */
+    public String entryOrSelf() {
+        return entry != null ? entry : spanId;
     }
 
     /** {@code (trace <traceId>, span <spanId>)} as evidence ends with. */
