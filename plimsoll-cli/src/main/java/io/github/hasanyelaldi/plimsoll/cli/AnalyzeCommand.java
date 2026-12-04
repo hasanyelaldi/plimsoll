@@ -69,7 +69,8 @@ final class AnalyzeCommand implements Callable<Integer> {
     @Option(names = "--traces", paramLabel = "<file>",
             description = "OTLP JSON traces of the running system, one object or newline-delimited batches; "
                     + "repeatable. Calls they show are compared with the graph, never put into it: a call with no "
-                    + "edge is a PLM-C3 finding (ADR 0020).")
+                    + "edge is a PLM-C3 finding, more tries or calls in one request than the graph allows a PLM-C4 "
+                    + "finding (ADR 0020).")
     List<Path> traces = new ArrayList<>();
 
     @Option(names = "--format", paramLabel = "<format>", defaultValue = "TEXT",

@@ -65,18 +65,33 @@ java -jar plimsoll-cli/target/plimsoll.jar analyze examples/checkout.yaml
 ```
 Usage: plimsoll analyze [-hV] [--fail-on=<severity>] [--format=<format>]
                         [--max-amp=<n>] [--effective=<service>=<file>]...
-                        <spec-or-dir>
+                        [--traces=<file>]... <spec-or-dir>
+Find retry, timeout and amplification problems in a service graph spec, or in
+the configuration collected from a directory of services.
       <spec-or-dir>          YAML spec file, or a directory of service modules
+                               (edges-hint.yaml, Spring config, Istio
+                               manifests) to collect the graph from.
       --effective=<service>=<file>
-                             A dump of what a running service uses: the JSON
-                               of its /actuator/configprops, or its sidecar's
+                             A dump of what a running service uses: the JSON of
+                               its /actuator/configprops, or its sidecar's
                                Envoy config_dump; repeatable, at most one of
-                               each per service, directories only.
+                               each per service, directories only. Its values
+                               replace the declared ones; each difference is a
+                               PLM-C2 finding (ADR 0016).
       --fail-on=<severity>   Exit with 1 if a finding is at least this severe:
                                ERROR, WARN, INFO (default: ERROR).
       --format=<format>      Report format: TEXT, MARKDOWN, SARIF (default:
                                TEXT).
-      --max-amp=<n>          A1 amplification limit (default: 10).
+  -h, --help                 Show this help message and exit.
+      --max-amp=<n>          A1 amplification limit; a service above it is an
+                               ERROR (default: 10).
+      --traces=<file>        OTLP JSON traces of the running system, one object
+                               or newline-delimited batches; repeatable. Calls
+                               they show are compared with the graph, never put
+                               into it: a call with no edge is a PLM-C3
+                               finding, more tries or calls in one request than
+                               the graph allows a PLM-C4 finding (ADR 0020).
+  -V, --version              Print version information and exit.
 ```
 
 | Exit code | Meaning |
@@ -223,6 +238,33 @@ All findings, without the evidence lines:
 | A4 | gateway→orders | INFO | no jitter |
 | A4 | payments→ledger | INFO | no jitter |
 
+### What traces show
+
+Configuration does not show everything: a host computed at run time, how many calls one request makes (fanout), or a retry in a library no collector reads. Traces of the running system do. Export them as OTLP JSON and pass them with `--traces` ([ADR 0020](docs/adr/0020-traces-as-input.md)); Plimsoll reads the files and makes no network call. The OpenTelemetry Collector's `file` exporter (in the `otelcol-contrib` distribution) writes one batch per line, which is the format it reads:
+
+```yaml
+receivers:
+  otlp:
+    protocols:
+      http:
+exporters:
+  file:
+    path: /data/traces.jsonl
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [file]
+```
+
+```bash
+java -jar plimsoll.jar analyze . --traces traces.jsonl
+```
+
+A span belongs to the service named by its resource's `service.name`, which must match the service's name in the graph (`spring.application.name`, which the OpenTelemetry Java agent and Spring Boot starter use by default). A **call** from A to B is a client span in A with a server span of B under it; spans of names that match no service, such as Envoy sidecars, are passed through, so a sidecar's retries count as tries that reached B. A client span with no server span under it is a call to the service named by the first label of its `server.address`. Coverage lists each file read and the `service.name`s that match no service.
+
+Traces are compared with the graph, never put into it: every rule computes what it did without them, and a value counted in traces has the source `OBSERVED`. A call with no edge in the graph is a **PLM-C3** warning. Per request, Plimsoll counts the tries on each edge (in one request of the caller) and the calls at each service (in one request the system served), and keeps the most over the requests. More than the graph's attempt counts and fanout allow, or more than A1's bound, is a **PLM-C4** warning: a layer, a call or a fanout is missing from the graph. A1 keeps its bound and adds what was observed, e.g. `×27 (orders ×3, payments ×9), limit 10; observed up to ×2`.
+
 Runs on real projects, with a hand check of every finding: [spring-petclinic-microservices](findings/petclinic.md) and [TrainTicket](findings/trainticket.md).
 
 ## Rules
@@ -237,6 +279,8 @@ Runs on real projects, with a hand check of every finding: [spring-petclinic-mic
 | **PLM-A5** Layered retries | One edge retried by two or more layers (e.g. Resilience4j and Istio); one path with retries on two or more edges. | `WARN` |
 | **PLM-C1** Mechanism detected but not modelled | A retry, timeout or breaker mechanism no collector models yet, found by the patterns in [`kb/detectors/mechanisms.yaml`](kb/detectors/mechanisms.yaml). Only collected directories produce it. | `WARN` |
 | **PLM-C2** Declared configuration differs from what runs | A setting in a dump of the running environment differs from the one the repository declares ([ADR 0016](docs/adr/0016-effective-configuration-inputs.md)). Read from `/actuator/configprops` and Envoy `config_dump` files given with `--effective`. | `WARN` |
+| **PLM-C3** Observed call not in the graph | Traces given with `--traces` show a call A→B and the graph has no edge A→B ([ADR 0020](docs/adr/0020-traces-as-input.md)). One finding per pair, with the number of calls and the first three spans. | `WARN` |
+| **PLM-C4** Observed more than the graph allows | Traces show more tries on an edge in one request of the caller than its attempt counts and fanout allow, or more calls at a service in one request than A1's bound; only when the graph's values are known. | `WARN` |
 
 Findings are sorted by severity, then rule, then location. A finding that used an `UNKNOWN` value is computed with what is known, tagged `depends-on-unknown`, and names the unknown value; nothing is guessed.
 
@@ -265,13 +309,14 @@ Every value in a finding carries its source:
 | `EXPLICIT` | written in configuration or code | `file:line` |
 | `LIBRARY_DEFAULT` | the library's default, because nothing was configured | library, version, documentation URL |
 | `INFERRED` | a proposal, never used silently (not produced in v0.1) | — |
+| `OBSERVED` | counted in traces: a sample, never a bound, never put into the graph | `file:line (trace …, span …)` |
 | `UNKNOWN` | not known; shown as `UNKNOWN` in the report | why it is unknown |
 
 Library defaults come from the knowledge base in [`kb/defaults/`](kb/defaults/), one YAML file per library. Each entry has a source URL and says how it was verified (`doc`, `source`, `oracle` or `none`). A default with no sourced entry is `UNKNOWN`, never invented.
 
 ## Known limitations
 
-v0.1 gives an upper bound from static configuration. Before acting on a report, know that:
+The report gives an upper bound from static configuration; traces add what was observed, never a bound. Before acting on a report, know that:
 
 - **Fail-close bound.** A1 assumes every try fails and every failure propagates, whatever the retry conditions of stacked layers (`retryOn`, status codes, exceptions), so it can overstate amplification. When every layer into a service has known conditions, the finding adds the figure per failure class at that service (ADR 0014); the severity stays on the bound ([#24](https://github.com/hasanyelaldi/plimsoll/issues/24)).
 - **Circuit breakers are listed, not used.** A breaker in a hand-written spec is listed in the report ([ADR 0015](docs/adr/0015-circuit-breakers-in-the-model.md)); so are a Resilience4j `@CircuitBreaker` and a gateway route's first `CircuitBreaker` filter, with settings from Resilience4j properties and the gateway's Spring Cloud CircuitBreaker `Customizer` beans. No rule reads breakers, so they do not reduce amplification in the report ([#22](https://github.com/hasanyelaldi/plimsoll/issues/22)). A gateway breaker's TimeLimiter is a timeout: per try when the breaker is listed after `Retry`, overall when before it, and no rule reads overall timeouts. A breaker that code runs around a request with a reactive factory's `create("id").run(...)` is a one-try layer on that request's edge; the blocking `CircuitBreakerFactory` is detected by PLM-C1, not modelled. A `run` fallback, which answers a failure instead of passing it on, is noted but not modelled: A1 counts fail-close.
@@ -281,6 +326,7 @@ v0.1 gives an upper bound from static configuration. Before acting on a report, 
 - **Blocking LoadBalancer retries** (RestTemplate, RestClient) have `UNKNOWN` attempts: there is no oracle test for that path yet.
 - **Istio:** the MeshConfig `defaultHttpRetryPolicy` is read from manifests only (per-workload proxy configuration and `--set` flags are not; a dump with `--effective` shows what runs); when several HTTP routes of a host disagree, the differing fields are `UNKNOWN`; services are matched on the first label of the host; without data plane labels in the manifests every caller is assumed to have a sidecar; the injector's `enableNamespacesByDefault` and labels set only in the cluster are not read. A Gateway API `HTTPRoute` is read as Istio converts it, only for Service parents and only when Istio manifests or data plane labels are there; consumer routes, `GRPCRoute`, ports and the installed Gateway API version are not modelled.
 - **Spring AI:** only the OpenAI starter in a Maven `pom.xml` is read, at the versions whose chat model retries with Spring AI's `RetryTemplate`; other model starters, later versions ([#108](https://github.com/hasanyelaldi/plimsoll/issues/108)) and Gradle builds are notes and stay PLM-C1. The provider edge has `UNKNOWN` fanout (one model call per tool round), idempotency (unless an `operations` entry of the hint says it) and per-try timeout. `stream()` calls are not retried by Spring AI but are counted as if they were.
+- **Traces are a sample.** An observed figure says what happened at least once; retries show up only when calls failed while tracing, so normal traffic shows few. A trace never lowers a bound or fills an `UNKNOWN`. Only HTTP client and server spans are read: messaging spans, gRPC status conventions, metrics and logs are not. `service.name` must match the graph's names exactly; a mismatch shows as PLM-C3 findings and unmatched names in Coverage. Sampling that drops single spans of a trace (tail sampling by span) can split a call; head sampling, which keeps whole traces, does not.
 - **Configuration not read:** config server, profile-specific documents, other config files and unresolved placeholders. The Coverage section lists each one it skipped.
 - **Large graphs:** A5 enumerates simple paths, which grows exponentially on wide graphs.
 
