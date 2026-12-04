@@ -137,6 +137,9 @@ the report format and the rules.
 
 ### Documentation
 
+- README documents `--traces` (#114): how to export traces with the OpenTelemetry Collector's `file` exporter, how
+  calls and requests are read from spans, PLM-C3 and PLM-C4 in the rule table, `OBSERVED` in the provenance table,
+  and what traces cannot show. The usage block shows the current help, including `--effective`.
 - README links the [plimsoll-demo](https://github.com/hasanyelaldi/plimsoll-demo) repository and explains the
   fingerprint warning `upload-sarif` logs; ADR 0013 records it (#85).
 
