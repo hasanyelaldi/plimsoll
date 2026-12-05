@@ -7,7 +7,8 @@ Issue #9. Testbed choice: ADR 0005. The full generated report is in [`petclinic-
 | Input | Value |
 | --- | --- |
 | spring-petclinic-microservices | `1d76b00d683e86b62867a6bf59530f8ab301244f` (7 Oct 2026), Spring Boot 4.0.1, Spring Cloud 2025.1.0 (Gateway 5.0.0) |
-| spring-petclinic-microservices-config | `323993ce2519c6d02df63e08bf4458d123d3b611` (2 May 2026), read by hand only |
+| spring-petclinic-microservices-config | `323993ce2519c6d02df63e08bf4458d123d3b611` (2 May 2026), read by hand only (and served by the config server in the trace capture) |
+| Traces | OpenTelemetry Java agent 2.34.0, Plimsoll main after #118; see [Traces (#114)](#traces-114) |
 | Plimsoll | `3851edd` (main after #35); report regenerated after #23 (PLM-C1, Coverage section) after #37 (client calls in code), #38 (unlimited timeouts, ADR 0011), #48 (alternative routes, ADR 0012), #24 (A3 reads retry conditions, A1 per-class figures, ADR 0014) #22 (circuit breakers listed, ADR 0015), #18 (Spring Cloud CircuitBreaker `Customizer` read, then `cbFactory.create` call sites) and #19 (Spring AI retry to the external provider `openai`, ADR 0019), same command |
 
 ```bash
@@ -149,8 +150,39 @@ The issue gave three hypotheses for genai-service. Each was checked against the 
 
 **3. Tool calls: Spring AI does not repeat them, a retry above it does.** `OpenAiChatModel.internalCall` wraps only the HTTP call in the `RetryTemplate` (2.0.0-M1, line 198). Tool calls run after the response (line 243), and the tool results go back to the model in a new `internalCall`, which is a new model call with its own 11 tries. So a failed model call never reruns the tools of an earlier round. A gateway retry of `POST /chatclient` starts the whole conversation again: the model can ask for `addOwnerToPetclinic` or `addPetToOwner` a second time, which posts to customers-service again. Plimsoll does not show this path: the tool calls are not edges (their host comes from `DiscoveryClient`, see gaps), and nothing links them to the model edge. Filed as #110 (`later`).
 
+## Traces (#114)
+
+The configured graph was compared with traces of a real run (ADR 0020). The report with `--traces` is in [`petclinic-traces-report.md`](petclinic-traces-report.md), the trace file is [`petclinic-traces.jsonl`](petclinic-traces.jsonl).
+
+**Capture.** The pinned commits above, built with `./mvnw -DskipTests package`, run as jars on JDK 25 without Docker: config-server (`native` profile on the config repository checkout), discovery-server, customers-, vets-, visits-service and api-gateway. genai-service was not started (it needs an OpenAI key). Each JVM ran the OpenTelemetry Java agent 2.34.0 with `OTEL_TRACES_EXPORTER=logging-otlp` (one OTLP JSON `ResourceSpans` per log line), `OTEL_TRACES_SAMPLER=always_on`, metrics and logs off, and petclinic's own Micrometer tracing off (`management.tracing.enabled=false`), so each request is traced once. The agent took `service.name` from `spring.application.name`, which matches the graph, including the names set in the config repository. Traffic through the gateway on port 8080, twice: `GET /api/customer/owners`, `/api/customer/owners/1`, `/api/vet/vets`, `/api/gateway/owners/1`, `/api/gateway/owners/6`, `/api/visit/pets/visits?petId=7,8`, `POST /api/customer/owners`, `POST /api/visit/owners/1/pets/1/visits` (all 200 or 201). Then customers-service was stopped and, while the gateway still had its instance, three rounds of `POST /api/customer/owners` (503), `GET /api/customer/owners/1` (503) and `GET /api/gateway/owners/1` (500).
+
+**Trimming.** The log lines were wrapped as `{"resourceSpans":[…]}`, one batch per line. Kept: the 40 traces with a server span in api-gateway that is not an actuator call (Eureka heartbeats, registry fetches and config fetches dropped), 212 spans. Removed: resource attributes other than `service.name` and `telemetry.*`, the span attributes `thread.*` and `user_agent.original`; the machine's LAN address is replaced by `10.0.0.1`. The untrimmed capture (348 traces, 616 spans) gives the same findings and the same observed figures; its notes add the Eureka and config server spans.
+
+```bash
+java -jar plimsoll-cli/target/plimsoll.jar analyze --format=MARKDOWN spring-petclinic-microservices --traces petclinic-traces.jsonl
+```
+
+**Result: 4 error, 4 warn, 18 info, as without traces.** No PLM-C3: every call between services in the traces is an edge of the graph. No PLM-C4: at most one try per request on each edge and at most one call per request at each service, within every bound. A1 adds what was observed:
+
+| Service | A1 | Observed |
+| --- | --- | --- |
+| customers-service | at least ×3 | up to ×1; up to 1 try per request on api-gateway→customers-service |
+| vets-service | at least ×2 | up to ×1 |
+| visits-service | at least ×3 | up to ×1; up to 1 try per request on api-gateway→visits-service |
+
+The two code edges into customers- and visits-service have no fanout (ADR 0009), so A1 also names their tries per request. The trace confirms the fanout of 1 that A1 assumed for `GET /api/gateway/owners/{id}`: one call to customers-service, then one to visits-service for all pets. Three graph edges have no call: api-gateway→genai-service and genai-service→openai (genai-service not running), genai-service→vets-service (a startup call, #54).
+
+**Hand check of the outage.** During the outage each `POST /api/customer/owners` made 2 tries to the stopped instance (connection refused) and each `GET` 1, as the gateway's `Retry` filter says (`retries: 1`, `methods: POST`) and as the A3 ERROR on api-gateway→customers-service reports ("2 tries"). `GET /api/gateway/owners/1` made 1 try through the `@LoadBalanced` WebClient, which does not retry. Plimsoll does not count these tries: none reached a server span, and with `eureka.instance.prefer-ip-address: true` the client span's `server.address` is the instance's IP, which names no service. They appear as the note "12 client spans to 10.0.0.1". So tries per request on api-gateway→customers-service stays 1, and a gateway retrying more than configured would not give a PLM-C4 when the callee is down.
+
+| Gap | In this capture | Follow-up |
+| --- | --- | --- |
+| Tries that never reached the callee are not counted when `server.address` is an instance address | the 6 POST tries during the outage are a note | #119 (`later`) |
+| Database client spans are listed as client spans that reached no service | 42 (customers), 7 (vets), 9 (visits) JDBC spans in Notes | #120 (`later`) |
+| A sample, not a bound | one run with sequential requests; observed ×1 everywhere, far below A1, says nothing about a failure that did not happen | by design (ADR 0020) |
+
 ## Takeaways
 
 - The collectors, idempotency and ADR 0009 rules work end to end on a real repository with no hand-written input, and every reported number traces to a `file:line` or a sourced default.
 - On petclinic, the most useful finding is A3: POSTs retried by a gateway-wide default filter. Since #19, the A1 ERROR at `openai` is the second: Spring AI's defaults alone give 11 paid tries per model call and about 22 minutes of backoff, long after the gateway has answered.
+- Traces of a real run (#114) show no call the collected graph misses and nothing beyond its bounds. They also show where they stop: under an outage the tries that matter most never reach a server span (#119).
 - Most of petclinic's resilience lives in code (programmatic breakers, client calls), not in YAML. That is where the v0.1 collectors see least.
