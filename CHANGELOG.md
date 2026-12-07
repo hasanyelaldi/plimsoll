@@ -6,6 +6,12 @@ the report format and the rules.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+Traces and running configuration next to the declared graph: OpenTelemetry traces show what was observed (PLM-C3,
+PLM-C4), dumps of a running environment show where it differs from what is declared (PLM-C2). Also failure classes,
+circuit breakers, Istio ambient mode and mesh HTTPRoutes, and Spring AI's retries to an external LLM provider.
+
 ### Analysis
 
 - PLM-C3 Observed call not in the graph (ADR 0020, #114): a call between two services that traces show and the
@@ -142,6 +148,8 @@ the report format and the rules.
   and what traces cannot show. The usage block shows the current help, including `--effective`.
 - README links the [plimsoll-demo](https://github.com/hasanyelaldi/plimsoll-demo) repository and explains the
   fingerprint warning `upload-sarif` logs; ADR 0013 records it (#85).
+- `findings/petclinic.md` compares petclinic with traces of a real run (#114): no PLM-C3 or PLM-C4; tries that never
+  reach the callee (#119) and database client spans (#120) are open gaps.
 
 ### Build
 
@@ -234,6 +242,7 @@ Library defaults are in `kb/defaults/`, one file per library, each entry with it
 - Java 21, Maven multi-module build, CI on every push and pull request (#1).
 - `release` profile for Maven Central through the Central Portal (#64).
 
-[Unreleased]: https://github.com/hasanyelaldi/plimsoll/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/hasanyelaldi/plimsoll/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.3.0
 [0.2.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.2.0
 [0.1.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.1.0
