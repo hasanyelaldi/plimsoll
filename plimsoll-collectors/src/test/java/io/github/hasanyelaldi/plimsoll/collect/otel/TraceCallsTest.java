@@ -142,6 +142,23 @@ class TraceCallsTest {
     }
 
     @Test
+    void databaseAndBrokerClientSpansAreNotCallsAndCoverageCountsThem() { // #120
+        TraceCalls.Result r = extract(new Otlp()
+                .span("orders", 1, 0, SERVER)
+                .span("orders", 2, 1, CLIENT, "db.system", "hsqldb", "db.statement", "select 1")
+                .span("orders", 3, 1, CLIENT, "db.system.name", "postgresql", "server.address", "payments-db")
+                .span("orders", 4, 1, CLIENT, "messaging.system", "kafka", "server.address", "payments")
+                .span("orders", 5, 1, CLIENT, "server.address", "payments")
+                .span("orders", 6, 5, CLIENT, "db.system", "h2")
+                .span("web", 7, 0, CLIENT, "db.system", "mysql"));
+        assertThat(r.calls()).extracting(ObservedCall::to, ObservedCall::spanId)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("payments", Otlp.id(5)));
+        assertThat(r.notes()).noneMatch(n -> n.startsWith("orders: "));
+        assertThat(r.files()).containsExactly(new TraceFile("t.json", 1, 7, List.of("web (1 span)"),
+                List.of("database (3 spans)", "messaging (1 span)")));
+    }
+
+    @Test
     void selfCallsMessagingAndUnmatchedCallersStartNoCall() {
         TraceCalls.Result r = extract(new Otlp()
                 .span("orders", 1, 0, SERVER)

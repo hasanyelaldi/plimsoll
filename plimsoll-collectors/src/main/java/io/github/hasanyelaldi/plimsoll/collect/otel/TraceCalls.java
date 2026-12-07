@@ -33,7 +33,9 @@ import java.util.TreeSet;
  * client span with a client span of the same service as a child (an HTTP client instrumented twice) is left to the
  * inner one, which is the try on the wire. A client span with no callee under it is a call to its
  * {@code server.address} ({@code net.peer.name} before semconv 1.23) when that host's first label names a service of
- * the graph; otherwise it is a note. Spans of other kinds (producer, consumer, internal) start no call. Each call
+ * the graph; otherwise it is a note. A client span to a database or a broker ({@code db.system},
+ * {@code messaging.system}) is not a call; the Coverage counts it per kind (#120). Spans of other kinds (producer,
+ * consumer, internal) start no call. Each call
  * names the request of its caller and the request the system served, so the core can count per request.
  */
 public final class TraceCalls {
@@ -105,12 +107,13 @@ public final class TraceCalls {
                 }
             }
             for (Span client : trace.values()) {
-                if (client.kind() != OtlpSpans.KIND_CLIENT || !services.contains(client.service())) {
+                if (client.kind() != OtlpSpans.KIND_CLIENT || !services.contains(client.service())
+                        || notACall(client) != null) {
                     continue;
                 }
                 List<Span> direct = children.getOrDefault(client.spanId(), List.of());
                 if (direct.stream().anyMatch(c -> c.kind() == OtlpSpans.KIND_CLIENT
-                        && client.service().equals(c.service()))) {
+                        && client.service().equals(c.service()) && notACall(c) == null)) {
                     continue;
                 }
                 String[] context = context(client, trace, services);
@@ -220,21 +223,40 @@ public final class TraceCalls {
         return route == null ? method : method + " " + route;
     }
 
+    /**
+     * {@code database} for a client span with {@code db.system} ({@code db.system.name} from semconv 1.26),
+     * {@code messaging} for one with {@code messaging.system}, else {@code null}: such a span talks to a database or a
+     * broker, not to another service, whatever its {@code server.address}.
+     */
+    static String notACall(Span s) {
+        if (s.attribute("db.system.name", "db.system") != null) {
+            return "database";
+        }
+        return s.attributes().containsKey("messaging.system") ? "messaging" : null;
+    }
+
     private static List<TraceFile> files(List<String> files, List<Span> spans, Set<String> services) {
         List<TraceFile> out = new ArrayList<>();
         for (String file : files) {
             List<Span> in = spans.stream().filter(s -> s.file().equals(file)).toList();
             Map<String, Integer> unmatched = new TreeMap<>();
+            Map<String, Integer> notCalls = new TreeMap<>();
             for (Span s : in) {
                 if (s.service() == null || !services.contains(s.service())) {
                     unmatched.merge(s.service() == null ? NO_NAME : s.service(), 1, Integer::sum);
+                } else if (s.kind() == OtlpSpans.KIND_CLIENT && notACall(s) != null) {
+                    notCalls.merge(notACall(s), 1, Integer::sum);
                 }
             }
             out.add(new TraceFile(file, (int) in.stream().map(Span::traceId).distinct().count(), in.size(),
-                    unmatched.entrySet().stream()
-                            .map(e -> e.getKey() + " (" + e.getValue() + (e.getValue() == 1 ? " span)" : " spans)"))
-                            .toList()));
+                    counts(unmatched), counts(notCalls)));
         }
         return out;
+    }
+
+    private static List<String> counts(Map<String, Integer> byName) {
+        return byName.entrySet().stream()
+                .map(e -> e.getKey() + " (" + e.getValue() + (e.getValue() == 1 ? " span)" : " spans)"))
+                .toList();
     }
 }

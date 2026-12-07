@@ -177,7 +177,7 @@ The two code edges into customers- and visits-service have no fanout (ADR 0009),
 | Gap | In this capture | Follow-up |
 | --- | --- | --- |
 | Tries that never reached the callee are not counted when `server.address` is an instance address | the 6 POST tries during the outage are a note | #119 (`later`) |
-| Database client spans are listed as client spans that reached no service | 42 (customers), 7 (vets), 9 (visits) JDBC spans in Notes | #120 (`later`) |
+| Database client spans were listed as client spans that reached no service | 42 (customers), 7 (vets), 9 (visits) JDBC spans in Notes; since #120 Coverage counts them as `not calls: database (58 spans)` | #120 (fixed) |
 | A sample, not a bound | one run with sequential requests; observed ×1 everywhere, far below A1, says nothing about a failure that did not happen | by design (ADR 0020) |
 
 ## Takeaways

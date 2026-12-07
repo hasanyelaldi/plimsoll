@@ -350,7 +350,7 @@ Istio manifests: none.
 
 ### Traces read
 
-- petclinic-traces.jsonl: 40 traces, 212 spans; not in the graph: none
+- petclinic-traces.jsonl: 40 traces, 212 spans; not in the graph: none; not calls: database (58 spans)
 
 ## Notes
 
@@ -373,8 +373,5 @@ Istio manifests: none.
 - genai-service: spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIDataProvider.java:81: org.springframework.samples.petclinic.genai.AIDataProvider#addOwnerToPetclinic calls POST {?}/owners through RestClient with a host computed at run time (getCustomerServiceUri() + "/owners"); not an edge
 - api-gateway: 12 client spans to 10.0.0.1, which names no service of the graph (first: petclinic-traces.jsonl:31 (trace 20e54e4b12442bda210185770ea44497, span a0d7867ccabd7d26))
 - api-gateway→genai-service: in the graph, no call in traces
-- customers-service: 42 client spans with no server span of the graph under them and no server.address (first: petclinic-traces.jsonl:8 (trace 06a051b4dc3768793a286513beed60e7, span c1ecb64fe8ae2494))
 - genai-service→openai: in the graph, no call in traces
 - genai-service→vets-service: in the graph, no call in traces
-- vets-service: 7 client spans with no server span of the graph under them and no server.address (first: petclinic-traces.jsonl:1 (trace 910bafb80957dc89dfac7888db517c2b, span 087deb25eb1598a4))
-- visits-service: 9 client spans with no server span of the graph under them and no server.address (first: petclinic-traces.jsonl:33 (trace 06a051b4dc3768793a286513beed60e7, span 2a576cfba8dc6b58))

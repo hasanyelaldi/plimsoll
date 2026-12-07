@@ -208,7 +208,7 @@ class ReportTest {
     void traceFilesReadAreListedLastInCoverage() {
         Coverage coverage = Coverage.SPEC.withTraces(List.of(
                 new Coverage.TraceFile("traces/run1.json", 3, 17, List.of("istio-proxy (4 spans)", "web (1 span)")),
-                new Coverage.TraceFile("traces/run2.json", 1, 1, List.of())));
+                new Coverage.TraceFile("traces/run2.json", 1, 1, List.of(), List.of("database (1 span)"))));
         Collected collected = new Collected(coverage, List.of());
         assertThat(ReportFormat.TEXT.render(result(), "demo", AnalysisOptions.defaults(), collected)).contains("""
 
@@ -216,7 +216,7 @@ class ReportTest {
                   Source: hand-written spec; every layer is taken as written, nothing was collected
                   Traces read
                     traces/run1.json: 3 traces, 17 spans; not in the graph: istio-proxy (4 spans), web (1 span)
-                    traces/run2.json: 1 trace, 1 span; not in the graph: none
+                    traces/run2.json: 1 trace, 1 span; not in the graph: none; not calls: database (1 span)
 
                 Summary: """);
         assertThat(ReportFormat.MARKDOWN.render(result(), "demo", AnalysisOptions.defaults(), collected)).endsWith("""
@@ -224,7 +224,7 @@ class ReportTest {
                 ### Traces read
 
                 - traces/run1.json: 3 traces, 17 spans; not in the graph: istio-proxy (4 spans), web (1 span)
-                - traces/run2.json: 1 trace, 1 span; not in the graph: none
+                - traces/run2.json: 1 trace, 1 span; not in the graph: none; not calls: database (1 span)
                 """);
         assertThat(Coverage.SPEC.traces()).isEmpty();
     }
