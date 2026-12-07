@@ -6,6 +6,12 @@ the report format and the rules.
 
 ## [Unreleased]
 
+### CLI and report
+
+- `--traces` (#120): a client span to a database or a broker (`db.system`, `db.system.name`, `messaging.system`) is
+  not a call between services, so it no longer shows up in Notes as a client span that reached no service. Coverage
+  counts such spans per kind under Traces read, e.g. `not calls: database (58 spans)`.
+
 ## [0.3.0] - 2026-12-07
 
 Traces and running configuration next to the declared graph: OpenTelemetry traces show what was observed (PLM-C3,

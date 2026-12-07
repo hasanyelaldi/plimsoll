@@ -45,10 +45,17 @@ public record Coverage(String source, List<ServiceSources> services, List<String
      * @param spans     spans in the file
      * @param unmatched {@code service.name}s that name no service of the graph, sorted, each with its span count,
      *                  e.g. {@code istio-proxy (4 spans)}; their spans are passed through, never counted
+     * @param notCalls  client spans of graph services that are not calls between services, per kind, e.g.
+     *                  {@code database (42 spans)} for spans with {@code db.system}; read, never a call
      */
-    public record TraceFile(String file, int traces, int spans, List<String> unmatched) {
+    public record TraceFile(String file, int traces, int spans, List<String> unmatched, List<String> notCalls) {
         public TraceFile {
             unmatched = List.copyOf(unmatched);
+            notCalls = List.copyOf(notCalls);
+        }
+
+        public TraceFile(String file, int traces, int spans, List<String> unmatched) {
+            this(file, traces, spans, unmatched, List.of());
         }
     }
 
