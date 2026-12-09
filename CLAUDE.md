@@ -50,7 +50,7 @@ plimsoll-collectors/  read real config into the model: Spring Boot properties, R
 plimsoll-cli/     picocli entry point: `plimsoll analyze <spec-or-dir>` (a directory is collected; a Coverage section lists the files read per service, the layer kinds searched and found per edge, and the configuration it did not read (config imports and config server, profile documents and activations, other config files, placeholders under collected prefixes) under Sources not read; then collector notes sorted in a Notes section; several repositories are analysed by checking them out side by side under one directory, ADR 0010)
 examples/         hand-written specs; checkout.yaml is the canonical demo and acceptance test
 findings/         runs on real testbeds (pinned commit, generated report, hand check, gaps); petclinic.md for #9, trainticket.md for #28
-docs/adr/         decisions in MADR format (0001–0020 below)
+docs/adr/         decisions in MADR format (0001–0021 below)
 kb/defaults/      library defaults knowledge base, one YAML file per library
 kb/detectors/     patterns of mechanisms no collector models (PLM-C1); `Detector` in `…collect.detect`
 ```
@@ -210,6 +210,7 @@ Seed entries, all `verified_by: none` until checked against primary sources:
 - 0018 Mesh HTTPRoutes (Service parents) are read as Istio converts them, only when Istio manifests or data plane labels are there; `retry` without `attempts` is `UNKNOWN` (its default depends on the Gateway API CRDs); a VirtualService or a mesh default next to them is a candidate under the several-routes rule.
 - 0019 External callees (`Service.external`, spec `external: true`): outside the system, never an entry, no outgoing edges, deadline `UNKNOWN` unless a spec gives one; A1 counts them against the same limit (detail `external callee`), A2b gives no finding for one without a deadline.
 - 0020 Traces as an input (`--traces <file>`, OTLP JSON, no network): observed calls are compared with the configured graph, never put into it; new `Source.OBSERVED` (a sample, never a bound; evidence `<file>:<line> (trace …, span …)`); a call is a client span in A with the nearest server span of a graph service B ≠ A under it (proxy spans passed through); figures are the max over requests of tries per request on an edge and of observed amplification; PLM-C3 observed call not in the graph, PLM-C4 observed more than the graph allows; A1 keeps its bound and adds "observed up to ×n".
+- 0021 Tries that did not reach the callee (#119): a client span with no server span under it and no service in its `server.address` is a call to B when its endpoint (`server.address:server.port`, else the scheme's default port) is one that server spans of B, and of no other graph service, were served at in the files read; it counts in tries per request and in observed amplification; an endpoint of several services is ambiguous, a note.
 
 ## Related work (cite it, do not duplicate it)
 

@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-01
 - Issue: #114
+- Amended by: ADR 0021 (tries that did not reach the callee, #119)
 
 ## Context and problem statement
 
