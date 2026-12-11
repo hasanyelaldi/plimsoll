@@ -162,21 +162,21 @@ The configured graph was compared with traces of a real run (ADR 0020). The repo
 java -jar plimsoll-cli/target/plimsoll.jar analyze --format=MARKDOWN spring-petclinic-microservices --traces petclinic-traces.jsonl
 ```
 
-**Result: 4 error, 4 warn, 18 info, as without traces.** No PLM-C3: every call between services in the traces is an edge of the graph. No PLM-C4: at most one try per request on each edge and at most one call per request at each service, within every bound. A1 adds what was observed:
+**Result: 4 error, 4 warn, 18 info, as without traces.** No PLM-C3: every call between services in the traces is an edge of the graph. No PLM-C4: at most two tries per request on api-gateway→customers-service (the outage, below) and one on every other edge, within every bound that is known. A1 adds what was observed:
 
 | Service | A1 | Observed |
 | --- | --- | --- |
-| customers-service | at least ×3 | up to ×1; up to 1 try per request on api-gateway→customers-service |
+| customers-service | at least ×3 | up to ×2; up to 2 tries per request on api-gateway→customers-service |
 | vets-service | at least ×2 | up to ×1 |
 | visits-service | at least ×3 | up to ×1; up to 1 try per request on api-gateway→visits-service |
 
 The two code edges into customers- and visits-service have no fanout (ADR 0009), so A1 also names their tries per request. The trace confirms the fanout of 1 that A1 assumed for `GET /api/gateway/owners/{id}`: one call to customers-service, then one to visits-service for all pets. Three graph edges have no call: api-gateway→genai-service and genai-service→openai (genai-service not running), genai-service→vets-service (a startup call, #54).
 
-**Hand check of the outage.** During the outage each `POST /api/customer/owners` made 2 tries to the stopped instance (connection refused) and each `GET` 1, as the gateway's `Retry` filter says (`retries: 1`, `methods: POST`) and as the A3 ERROR on api-gateway→customers-service reports ("2 tries"). `GET /api/gateway/owners/1` made 1 try through the `@LoadBalanced` WebClient, which does not retry. Plimsoll does not count these tries: none reached a server span, and with `eureka.instance.prefer-ip-address: true` the client span's `server.address` is the instance's IP, which names no service. They appear as the note "12 client spans to 10.0.0.1". So tries per request on api-gateway→customers-service stays 1, and a gateway retrying more than configured would not give a PLM-C4 when the callee is down.
+**Hand check of the outage.** During the outage each `POST /api/customer/owners` made 2 tries to the stopped instance (connection refused) and each `GET` 1, as the gateway's `Retry` filter says (`retries: 1`, `methods: POST`) and as the A3 ERROR on api-gateway→customers-service reports ("2 tries"). `GET /api/gateway/owners/1` made 1 try through the `@LoadBalanced` WebClient, which does not retry. None of these tries reached a server span, and with `eureka.instance.prefer-ip-address: true` the client span's `server.address` is the instance's IP, which names no service. Until #119 they were only the note "12 client spans to 10.0.0.1", and tries per request on api-gateway→customers-service stayed 1. Since ADR 0021 the endpoint `10.0.0.1:53459` links them: customers-service's server spans before the outage were served at it, and no other service's were. So the 12 client spans count as tries to customers-service, the note names the client and the server span that linked them, and A1 shows up to 2 tries per request, the gateway's configured 2. No PLM-C4 follows, because the code edge `GET /owners/{ownerId}` into customers-service has an `UNKNOWN` fanout, so the edge's bound is not known; a gateway retrying more than configured would show in the A1 detail, not as a finding.
 
 | Gap | In this capture | Follow-up |
 | --- | --- | --- |
-| Tries that never reached the callee are not counted when `server.address` is an instance address | the 6 POST tries during the outage are a note | #119 (`later`) |
+| Tries that never reached the callee were not counted when `server.address` is an instance address | the 12 tries during the outage were a note; since #119 they count by the endpoint customers-service served (up to 2 per request) | #119 (fixed, ADR 0021) |
 | Database client spans were listed as client spans that reached no service | 42 (customers), 7 (vets), 9 (visits) JDBC spans in Notes; since #120 Coverage counts them as `not calls: database (58 spans)` | #120 (fixed) |
 | A sample, not a bound | one run with sequential requests; observed ×1 everywhere, far below A1, says nothing about a failure that did not happen | by design (ADR 0020) |
 
@@ -184,5 +184,5 @@ The two code edges into customers- and visits-service have no fanout (ADR 0009),
 
 - The collectors, idempotency and ADR 0009 rules work end to end on a real repository with no hand-written input, and every reported number traces to a `file:line` or a sourced default.
 - On petclinic, the most useful finding is A3: POSTs retried by a gateway-wide default filter. Since #19, the A1 ERROR at `openai` is the second: Spring AI's defaults alone give 11 paid tries per model call and about 22 minutes of backoff, long after the gateway has answered.
-- Traces of a real run (#114) show no call the collected graph misses and nothing beyond its bounds. They also show where they stop: under an outage the tries that matter most never reach a server span (#119).
+- Traces of a real run (#114) show no call the collected graph misses and nothing beyond its bounds. Under an outage the tries that matter most never reach a server span; since #119 they are still counted when the same traces show which service the address belonged to.
 - Most of petclinic's resilience lives in code (programmatic breakers, client calls), not in YAML. That is where the v0.1 collectors see least.

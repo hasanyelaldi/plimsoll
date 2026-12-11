@@ -159,6 +159,58 @@ class TraceCallsTest {
     }
 
     @Test
+    void aTryThatDidNotReachTheCalleeIsACallToTheServiceThatServedItsEndpoint() { // ADR 0021
+        TraceCalls.Result r = extract(
+                new Otlp().span("orders", 9, 0, SERVER, "server.address", "10.0.0.1", "server.port", "53459")
+                        .span("payments", 10, 0, SERVER, "server.address", "10.0.0.2", "url.scheme", "http"),
+                new Otlp().span("gateway", 1, 0, SERVER)
+                        .span("gateway", 2, 1, CLIENT, "server.address", "10.0.0.1", "server.port", "53459",
+                                "http.request.method", "POST")
+                        .span("gateway", 3, 1, CLIENT, "server.address", "10.0.0.1", "server.port", "53459")
+                        // Default port of the scheme on both sides.
+                        .span("gateway", 4, 1, CLIENT, "server.address", "10.0.0.2", "url.scheme", "http")
+                        // No port and no scheme: no endpoint.
+                        .span("gateway", 5, 1, CLIENT, "server.address", "10.0.0.2")
+                        // Another port of the same address.
+                        .span("gateway", 6, 1, CLIENT, "server.address", "10.0.0.1", "server.port", "8080"));
+        assertThat(r.calls()).containsExactly(
+                new ObservedCall("gateway", "orders", "POST", Otlp.TRACE, Otlp.id(2), evidence(2, 2), Otlp.id(1),
+                        Otlp.id(1)),
+                new ObservedCall("gateway", "orders", null, Otlp.TRACE, Otlp.id(3), evidence(2, 3), Otlp.id(1),
+                        Otlp.id(1)),
+                new ObservedCall("gateway", "payments", null, Otlp.TRACE, Otlp.id(4), evidence(2, 4), Otlp.id(1),
+                        Otlp.id(1)));
+        assertThat(r.notes()).containsExactly(
+                "gateway: 1 client span to 10.0.0.1, which names no service of the graph (first: "
+                        + evidence(2, 6) + ")",
+                "gateway: 1 client span to 10.0.0.2, which names no service of the graph (first: "
+                        + evidence(2, 5) + ")",
+                "gateway: 1 client span to 10.0.0.2:80 counted as calls to payments, which served that address "
+                        + "(first: " + evidence(2, 4) + "; served: " + evidence(1, 10) + ")",
+                "gateway: 2 client spans to 10.0.0.1:53459 counted as calls to orders, which served that address "
+                        + "(first: " + evidence(2, 2) + "; served: " + evidence(1, 9) + ")",
+                "orders→payments: in the graph, no call in traces");
+    }
+
+    @Test
+    void anEndpointSeveralServicesServedOrTheCallersOwnLinksNoCall() { // ADR 0021
+        TraceCalls.Result r = extract(
+                new Otlp().span("orders", 9, 0, SERVER, "server.address", "ingress", "server.port", "443")
+                        .span("payments", 10, 0, SERVER, "server.address", "ingress", "server.port", "443")
+                        .span("payments", 11, 0, SERVER, "server.address", "10.0.0.3", "server.port", "8080"),
+                new Otlp().span("gateway", 1, 0, SERVER)
+                        .span("gateway", 2, 1, CLIENT, "server.address", "ingress", "url.scheme", "https"),
+                new Otlp().span("payments", 3, 0, SERVER)
+                        .span("payments", 4, 3, CLIENT, "server.address", "10.0.0.3", "server.port", "8080"));
+        assertThat(r.calls()).isEmpty();
+        assertThat(r.notes()).contains(
+                "gateway: 1 client span to ingress:443, which several services of the graph served: orders ("
+                        + evidence(1, 9) + "), payments (" + evidence(1, 10) + ") (first: " + evidence(2, 2) + ")",
+                "payments: 1 client span to 10.0.0.3, which names no service of the graph (first: "
+                        + evidence(3, 4) + ")");
+    }
+
+    @Test
     void selfCallsMessagingAndUnmatchedCallersStartNoCall() {
         TraceCalls.Result r = extract(new Otlp()
                 .span("orders", 1, 0, SERVER)

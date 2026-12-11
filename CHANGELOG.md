@@ -11,6 +11,12 @@ the report format and the rules.
 - `--traces` (#120): a client span to a database or a broker (`db.system`, `db.system.name`, `messaging.system`) is
   not a call between services, so it no longer shows up in Notes as a client span that reached no service. Coverage
   counts such spans per kind under Traces read, e.g. `not calls: database (58 spans)`.
+- `--traces` (ADR 0021, #119): a try that did not reach the callee is counted. A client span with no server span
+  under it and no service in its `server.address` is a call to B when its endpoint (`server.address:server.port`, or
+  the scheme's default port) was served by server spans of B, and of no other service, in the files read. It counts in
+  the tries per request and in the observed amplification, and a note per caller and endpoint names the client and the
+  server span that linked it. An endpoint several services served stays a note. In petclinic, the gateway's retries
+  to a stopped customers-service now show as "observed up to 2 tries per request".
 
 ## [0.3.0] - 2026-12-07
 
