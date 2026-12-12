@@ -10,14 +10,14 @@ Plimsoll finds where retry, timeout and circuit-breaker settings across a servic
 
 Every number in a report is computed by deterministic code, and every value it uses says where it came from (`file:line` or a library's documentation). Reports are meant to be attached to architecture decision records as evidence.
 
-**Status:** v0.3.0: OpenTelemetry traces compared with the configured graph, on top of SARIF, the GitHub Action and the v0.1 analysis. The CLI works on hand-written specs and on Spring Boot / Spring Cloud / Istio projects; see [Known limitations](#known-limitations) before trusting a report.
+**Status:** v0.4.0: OpenTelemetry traces compared with the configured graph, including tries that never reached their callee, on top of SARIF, the GitHub Action and the v0.1 analysis. The CLI works on hand-written specs and on Spring Boot / Spring Cloud / Istio projects; see [Known limitations](#known-limitations) before trusting a report.
 
 ## Install and run
 
-Requires Java 21. The CLI is one executable jar. Download it from the [v0.3.0 release](https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.3.0), or from Maven Central:
+Requires Java 21. The CLI is one executable jar. Download it from the [v0.4.0 release](https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.4.0), or from Maven Central:
 
 ```bash
-curl -fLo plimsoll.jar https://repo1.maven.org/maven2/io/github/hasanyelaldi/plimsoll-cli/0.3.0/plimsoll-cli-0.3.0.jar
+curl -fLo plimsoll.jar https://repo1.maven.org/maven2/io/github/hasanyelaldi/plimsoll-cli/0.4.0/plimsoll-cli-0.4.0.jar
 java -jar plimsoll.jar analyze path/to/spec-or-repo
 ```
 
@@ -35,7 +35,7 @@ jobs:
       security-events: write   # to upload to code scanning
     steps:
       - uses: actions/checkout@v7
-      - uses: hasanyelaldi/plimsoll@v0.3.0
+      - uses: hasanyelaldi/plimsoll@v0.4.0
         with:
           path: .          # a directory of services, or a spec
           fail-on: ERROR   # fail the job on findings this severe, after the upload
@@ -51,7 +51,7 @@ The analysis and the collectors are also libraries:
 <dependency>
   <groupId>io.github.hasanyelaldi</groupId>
   <artifactId>plimsoll-collectors</artifactId> <!-- or plimsoll-core for the model and rules only -->
-  <version>0.3.0</version>
+  <version>0.4.0</version>
 </dependency>
 ```
 
