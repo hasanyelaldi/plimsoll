@@ -6,6 +6,11 @@ the report format and the rules.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
+Traces count what an outage does: tries that never reached the callee are now counted (ADR 0021), and database and
+broker client spans are no longer mistaken for calls between services.
+
 ### CLI and report
 
 - `--traces` (#120): a client span to a database or a broker (`db.system`, `db.system.name`, `messaging.system`) is
@@ -17,6 +22,12 @@ the report format and the rules.
   the tries per request and in the observed amplification, and a note per caller and endpoint names the client and the
   server span that linked it. An endpoint several services served stays a note. In petclinic, the gateway's retries
   to a stopped customers-service now show as "observed up to 2 tries per request".
+
+### Documentation
+
+- ADR 0021 Tries that did not reach the callee (#119), amending ADR 0020.
+- `findings/petclinic.md`: the petclinic trace report shows the outage tries (up to 2 per request on
+  api-gateway→customers-service) and counts JDBC spans as `not calls: database (58 spans)`; both gaps are fixed.
 
 ## [0.3.0] - 2026-12-07
 
@@ -254,7 +265,8 @@ Library defaults are in `kb/defaults/`, one file per library, each entry with it
 - Java 21, Maven multi-module build, CI on every push and pull request (#1).
 - `release` profile for Maven Central through the Central Portal (#64).
 
-[Unreleased]: https://github.com/hasanyelaldi/plimsoll/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/hasanyelaldi/plimsoll/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.4.0
 [0.3.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.3.0
 [0.2.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.2.0
 [0.1.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.1.0
