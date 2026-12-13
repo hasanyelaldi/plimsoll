@@ -35,7 +35,7 @@ The first run, before #46, named every callee `${..._HOST:ts-...}` after the unr
 | A2b `INFO` | 39 | cannot evaluate: callee deadline `UNKNOWN` |
 | A4, A5, C1 | none | Istio backs off (25 ms base, jittered); only one layer retries; no mechanism from `kb/detectors` was found |
 
-Coverage: 44 modules read, 3 Istio manifests read, 39 edges searched for `spring-cloud-gateway` and `istio`. There are 39 sources not read, all of them the `${..._HOST:...}` placeholders in the gateway routes.
+Coverage: 41 modules read (44 before #50, which no longer counts `old-docs/Json2Shiviz`, `old-docs/Lib/ms-monitoring-core` and `ts-common` as services), 3 Istio manifests read, 39 edges searched for `spring-cloud-gateway` and `istio`. There are 39 sources not read, all of them the `${..._HOST:...}` placeholders in the gateway routes.
 
 After #37 (client calls in code) the findings are unchanged; the report gains 146 notes. The services call each other through `@LoadBalanced RestTemplate`s, but build the host with a helper (`getServiceUrl("ts-order-service")` returning `"http://" + serviceName`) that the scanner does not fold, so each request is a "host computed at run time" note instead of an edge (#55).
 
@@ -81,7 +81,7 @@ Checked against the TrainTicket sources and manifests at the pinned commit.
 | --- | --- | --- |
 | Service-to-service calls in code are not edges | `RestTemplate` calls in 70 files, e.g. preserve → order, seat, travel, … | #37 |
 | Version of the libraries | Gateway 2.2.x (Hoxton) and Istio `v1alpha3`, while the KB covers Gateway 5.0.0 and Istio 1.31 | #51 |
-| Modules that are not services | `old-docs/Json2Shiviz`, `old-docs/Lib/ms-monitoring-core`, `ts-common` (a library) | #50 |
+| Modules that are not services | `old-docs/Json2Shiviz`, `old-docs/Lib/ms-monitoring-core`, `ts-common` (a library); since #50 directories with code and no Spring Boot application, hint or config file are notes | #50 (fixed) |
 
 ## Takeaways
 

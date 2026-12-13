@@ -37,6 +37,7 @@ import io.github.hasanyelaldi.plimsoll.report.Coverage;
 import io.github.hasanyelaldi.plimsoll.report.Coverage.EdgeSearch;
 import io.github.hasanyelaldi.plimsoll.report.Coverage.ServiceSources;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -61,8 +62,9 @@ import java.util.stream.Stream;
  * on them and assembles edges ({@link GraphAssembler}) and services ({@link ServiceAssembler}).
  *
  * <ul>
- *   <li>A <b>service module</b> is a directory with an {@code edges-hint.yaml}, a {@code src/main/java} directory or
- *       one of the {@link SpringProperties#SERVICE_CONFIG_FILES}. Its name is the hint's {@code service}, else
+ *   <li>A <b>service module</b> is a directory with an {@code edges-hint.yaml}, one of the
+ *       {@link SpringProperties#SERVICE_CONFIG_FILES}, or a {@code src/main/java} directory whose code starts a
+ *       Spring Boot application; a directory with only code and none of these (a library, a tool) is a note (#50). Its name is the hint's {@code service}, else
  *       {@code spring.application.name}, else the directory name. A hint and an application name that disagree, or
  *       two modules with one name, are invalid input.
  *   <li>Every module's request mappings are scanned, so that gateway routes reach the operations of their callees.
@@ -189,13 +191,20 @@ public final class ProjectCollector {
         List<Path> manifests = new ArrayList<>();
         List<Path> kubernetes = new ArrayList<>();
         List<Path> httpRoutes = new ArrayList<>();
-        boolean labelled = walk(root, moduleRoots, manifests, kubernetes, httpRoutes);
+        List<Path> libraries = new ArrayList<>();
+        boolean labelled = walk(root, moduleRoots, libraries, manifests, kubernetes, httpRoutes);
         if (moduleRoots.isEmpty()) {
             throw new InvalidSpecException(dir + ": no service module found (a directory with " + EDGES_HINT
-                    + ", src/main/java or src/main/resources/application.yml)");
+                    + ", src/main/resources/application.yml or a Spring Boot application in src/main/java)"
+                    + (libraries.isEmpty() ? "" : "; " + libraries.size() + " director"
+                            + (libraries.size() == 1 ? "y" : "ies") + " with src/main/java and no Spring Boot "
+                            + "application skipped"));
         }
 
         List<String> notes = new ArrayList<>();
+        libraries.forEach(l -> notes.add(relative(root, l) + ": not a service module: src/main/java with no Spring "
+                + "Boot application (@SpringBootApplication, SpringApplication.run), no " + EDGES_HINT
+                + " and no Spring configuration file (#50)"));
         Map<String, Module> modules = new TreeMap<>();
         for (Path p : moduleRoots) {
             Module m = module(root, p);
@@ -410,12 +419,31 @@ public final class ProjectCollector {
         return root.relativize(p).toString().replace('\\', '/');
     }
 
+    /** A directory with an edges hint or a Spring configuration file. */
     private static boolean isModule(Path dir) {
         Path resources = dir.resolve("src/main/resources");
         return Files.isRegularFile(dir.resolve(EDGES_HINT))
-                || Files.isDirectory(dir.resolve("src/main/java"))
                 || SpringProperties.SERVICE_CONFIG_FILES.stream()
                         .anyMatch(f -> Files.isRegularFile(resources.resolve(f)));
+    }
+
+    /**
+     * Whether the Java code under {@code java} starts a Spring Boot application: a library or a tool next to the
+     * services (a shared {@code common} module, sources under {@code docs}) is not a service (#50).
+     */
+    private static boolean bootApplication(Path java) {
+        try (Stream<Path> files = Files.walk(java)) {
+            return files.filter(f -> f.toString().endsWith(".java") && Files.isRegularFile(f)).anyMatch(f -> {
+                try {
+                    String text = Files.readString(f, StandardCharsets.UTF_8);
+                    return text.contains("@SpringBootApplication") || text.contains("SpringApplication.run(");
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+        } catch (IOException | UncheckedIOException e) {
+            throw new InvalidSpecException(java + ": cannot read: " + e.getMessage(), e);
+        }
     }
 
     /** The Istio manifests, then the other manifests data plane labels were read from, sorted together. */
@@ -433,8 +461,8 @@ public final class ProjectCollector {
      * @param httpRoutes collects the YAML files with a Gateway API route that are no Istio manifests
      * @return whether one of them has Istio data plane labels (ADR 0017)
      */
-    private static boolean walk(Path root, List<Path> modules, List<Path> manifests, List<Path> kubernetes,
-            List<Path> httpRoutes) {
+    private static boolean walk(Path root, List<Path> modules, List<Path> libraries, List<Path> manifests,
+            List<Path> kubernetes, List<Path> httpRoutes) {
         boolean[] labelled = {false};
         try {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
@@ -449,6 +477,8 @@ public final class ProjectCollector {
                     }
                     if (isModule(dir)) {
                         modules.add(dir);
+                    } else if (Files.isDirectory(dir.resolve("src/main/java"))) {
+                        (bootApplication(dir.resolve("src/main/java")) ? modules : libraries).add(dir);
                     }
                     return FileVisitResult.CONTINUE;
                 }
@@ -475,6 +505,7 @@ public final class ProjectCollector {
             throw new InvalidSpecException(root + ": cannot list: " + e.getMessage(), e);
         }
         modules.sort(null);
+        libraries.sort(null);
         manifests.sort(null);
         kubernetes.sort(null);
         httpRoutes.sort(null);

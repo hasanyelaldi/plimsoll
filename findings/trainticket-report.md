@@ -1182,14 +1182,12 @@ Limit: 10
 
 ## Coverage
 
-Source: collected from 44 service modules.
+Source: collected from 41 service modules.
 
 ### Sources read
 
 | Service | Sources |
 | --- | --- |
-| Json2Shiviz | old-docs/Json2Shiviz/build.gradle, old-docs/Json2Shiviz/src/main/java/ |
-| ms-monitoring-core | old-docs/Lib/ms-monitoring-core/pom.xml, old-docs/Lib/ms-monitoring-core/src/main/java/ |
 | ts-admin-basic-info-service | ts-admin-basic-info-service/pom.xml, ts-admin-basic-info-service/src/main/java/, ts-admin-basic-info-service/src/main/resources/application.yml |
 | ts-admin-order-service | ts-admin-order-service/pom.xml, ts-admin-order-service/src/main/java/, ts-admin-order-service/src/main/resources/application.yml |
 | ts-admin-route-service | ts-admin-route-service/pom.xml, ts-admin-route-service/src/main/java/, ts-admin-route-service/src/main/resources/application.yml |
@@ -1200,7 +1198,6 @@ Source: collected from 44 service modules.
 | ts-avatar-service | none (no module in the directory) |
 | ts-basic-service | ts-basic-service/pom.xml, ts-basic-service/src/main/java/, ts-basic-service/src/main/resources/application.yml |
 | ts-cancel-service | ts-cancel-service/pom.xml, ts-cancel-service/src/main/java/, ts-cancel-service/src/main/resources/application.yml |
-| ts-common | ts-common/pom.xml, ts-common/src/main/java/ |
 | ts-config-service | ts-config-service/pom.xml, ts-config-service/src/main/java/, ts-config-service/src/main/resources/application.yml |
 | ts-consign-price-service | ts-consign-price-service/pom.xml, ts-consign-price-service/src/main/java/, ts-consign-price-service/src/main/resources/application.yml |
 | ts-consign-service | ts-consign-service/pom.xml, ts-consign-service/src/main/java/, ts-consign-service/src/main/resources/application.yml |
@@ -1330,6 +1327,8 @@ Istio manifests: deployment/fault-inject-deployment/destination-rule-fault.yaml,
 - deployment/fault-inject-deployment/virtual-services-fault.yaml:7: host ts-voucher-service has 2 HTTP routes; the first one whose match fits a request applies
 - deployment/fault-inject-deployment/virtual-services-fault.yaml:7: short host ts-voucher-service in a rule without metadata.namespace; its namespace is the one it is applied to, not known here
 - deployment/kubernetes-manifests/k8s-with-istio/trainticket-gateway.yaml:23: VirtualService trainticket binds gateways only, not the mesh; skipped
+- old-docs/Json2Shiviz: not a service module: src/main/java with no Spring Boot application (@SpringBootApplication, SpringApplication.run), no edges-hint.yaml and no Spring configuration file (#50)
+- old-docs/Lib/ms-monitoring-core: not a service module: src/main/java with no Spring Boot application (@SpringBootApplication, SpringApplication.run), no edges-hint.yaml and no Spring configuration file (#50)
 - ts-admin-basic-info-service: no VirtualService; assumed to be in the mesh, so the Istio default retry policy applies
 - ts-admin-basic-info-service: ts-admin-basic-info-service/src/main/java/adminbasic/service/AdminBasicInfoServiceImpl.java:105: adminbasic.service.AdminBasicInfoServiceImpl#getAllStations calls GET {?}/api/v1/stationservice/stations through RestTemplate with a host computed at run time (stations); not an edge
 - ts-admin-basic-info-service: ts-admin-basic-info-service/src/main/java/adminbasic/service/AdminBasicInfoServiceImpl.java:122: adminbasic.service.AdminBasicInfoServiceImpl#addStation calls POST {?}/api/v1/stationservice/stations through RestTemplate with a host computed at run time (stations); not an edge
@@ -1401,6 +1400,7 @@ Istio manifests: deployment/fault-inject-deployment/destination-rule-fault.yaml,
 - ts-cancel-service: ts-cancel-service/src/main/java/cancel/service/CancelServiceImpl.java:299: cancel.service.CancelServiceImpl#getAccount calls GET {?}/api/v1/userservice/users/id/{orderId} through RestTemplate with a host computed at run time (user_service_url + "/api/v1/userservice/users/id/" + orderId); not an edge
 - ts-cancel-service: ts-cancel-service/src/main/java/cancel/service/CancelServiceImpl.java:313: cancel.service.CancelServiceImpl#getOrderByIdFromOrder calls GET {?}/api/v1/orderservice/order/{orderId} through RestTemplate with a host computed at run time (order_service_url + "/api/v1/orderservice/order/" + orderId); not an edge
 - ts-cancel-service: ts-cancel-service/src/main/java/cancel/service/CancelServiceImpl.java:327: cancel.service.CancelServiceImpl#getOrderByIdFromOrderOther calls GET {?}/api/v1/orderOtherService/orderOther/{orderId} through RestTemplate with a host computed at run time (order_other_service_url + "/api/v1/orderOtherService/orderOther/" + orderId); not an edge
+- ts-common: not a service module: src/main/java with no Spring Boot application (@SpringBootApplication, SpringApplication.run), no edges-hint.yaml and no Spring configuration file (#50)
 - ts-config-service: no VirtualService; assumed to be in the mesh, so the Istio default retry policy applies
 - ts-consign-price-service: no VirtualService; assumed to be in the mesh, so the Istio default retry policy applies
 - ts-consign-service: no VirtualService; assumed to be in the mesh, so the Istio default retry policy applies
