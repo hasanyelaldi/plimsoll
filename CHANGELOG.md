@@ -6,6 +6,13 @@ the report format and the rules.
 
 ## [Unreleased]
 
+### Collectors
+
+- A directory with only `src/main/java` (no `edges-hint.yaml`, no Spring configuration file) is a service module only
+  when its code starts a Spring Boot application (`@SpringBootApplication` or `SpringApplication.run`, #50). Shared
+  libraries and tools are listed in Notes instead of becoming services: in TrainTicket, `ts-common` and two modules
+  under `old-docs` (41 service modules instead of 44).
+
 ## [0.4.0] - 2026-12-12
 
 Traces count what an outage does: tries that never reached the callee are now counted (ADR 0021), and database and

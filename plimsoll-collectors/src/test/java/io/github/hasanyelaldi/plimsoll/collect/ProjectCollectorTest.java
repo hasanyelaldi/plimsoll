@@ -319,6 +319,32 @@ class ProjectCollectorTest {
     }
 
     @Test
+    void codeWithoutASpringBootApplicationIsALibraryNotAService() throws IOException { // #50
+        write("ts-common/src/main/java/common/Util.java", "package common;\nclass Util {}\n");
+        assertThatThrownBy(() -> ProjectCollector.collect(dir)).isInstanceOf(InvalidSpecException.class)
+                .hasMessageEndingWith("; 1 directory with src/main/java and no Spring Boot application skipped");
+
+        write("old-docs/tool/src/main/java/tool/Main.java",
+                "package tool;\nclass Main { public static void main(String[] a) {} }\n");
+        write("orders/src/main/java/shop/Orders.java", """
+                package shop;
+                class Orders { public static void main(String[] a) { SpringApplication.run(Orders.class, a); } }
+                """);
+        copy("projects/petclinic-vets-service", "vets-service");
+        ProjectCollector.Result r = ProjectCollector.collect(dir);
+        assertThat(r.coverage().services()).extracting(ServiceSources::service)
+                .containsExactly("orders", "vets-service");
+        assertThat(r.coverage().source()).isEqualTo("collected from 2 service modules");
+        assertThat(r.notes()).contains(
+                "old-docs/tool: not a service module: src/main/java with no Spring Boot application "
+                        + "(@SpringBootApplication, SpringApplication.run), no edges-hint.yaml and no Spring "
+                        + "configuration file (#50)",
+                "ts-common: not a service module: src/main/java with no Spring Boot application "
+                        + "(@SpringBootApplication, SpringApplication.run), no edges-hint.yaml and no Spring "
+                        + "configuration file (#50)");
+    }
+
+    @Test
     void twoModulesWithOneNameAreInvalid() throws IOException {
         copy("projects/petclinic-vets-service", "a/vets-service");
         copy("projects/petclinic-vets-service", "b/vets-service");

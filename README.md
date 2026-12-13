@@ -142,7 +142,7 @@ edges:
 java -jar plimsoll-cli/target/plimsoll.jar analyze path/to/repo
 ```
 
-Plimsoll finds the service modules and Istio manifests under the directory and collects:
+Plimsoll finds the service modules and Istio manifests under the directory and collects. A service module is a directory with an `edges-hint.yaml`, a Spring configuration file (`src/main/resources/application.yml` and the like), or code in `src/main/java` that starts a Spring Boot application; a directory with only code (a shared library, a tool under `docs`) is not a service and is listed in Notes.
 
 | Source | What becomes part of the graph |
 | --- | --- |
