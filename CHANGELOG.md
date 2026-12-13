@@ -8,6 +8,11 @@ the report format and the rules.
 
 ### Collectors
 
+- Client calls in code (#55): a URI built by a method of the same class whose body is a single `return`, such as
+  TrainTicket's `getServiceUrl("ts-order-service")` returning `"http://" + serviceName`, is folded with the call's
+  arguments, one level deep. The host's evidence names the helper's `return`. In TrainTicket, 128 RestTemplate
+  requests become edges (145 "host computed at run time" notes down to 12); their http-client layer stays `UNKNOWN`
+  (Ribbon, not Spring Cloud LoadBalancer), and A1 now passes the limit on 21 services (see #131 for an over-count).
 - A directory with only `src/main/java` (no `edges-hint.yaml`, no Spring configuration file) is a service module only
   when its code starts a Spring Boot application (`@SpringBootApplication` or `SpringApplication.run`, #50). Shared
   libraries and tools are listed in Notes instead of becoming services: in TrainTicket, `ts-common` and two modules

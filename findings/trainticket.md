@@ -20,7 +20,9 @@ No file in TrainTicket was changed and no `edges-hint.yaml` was added. Exit code
 
 The first run, before #46, named every callee `${..._HOST:ts-...}` after the unresolved placeholder in the gateway's `lb://` URIs. No callee matched its module, so idempotency stayed `UNKNOWN` and the report was `0 error, 0 warn, 78 info`. #46 resolves a placeholder to its default. Everything below is after #46.
 
-## Result
+## Result (gateway routes only, before #55)
+
+This section and the hand check below describe the run before code edges were resolved; [Code edges (#55)](#code-edges-55) re-runs it with them.
 
 **0 error, 0 warn, 112 info** since #24; 34 error, 0 warn, 78 info before. The graph has one entry (`ts-gateway-service`) and 39 edges, one per gateway route, to 38 callees. Each edge has two layers:
 
@@ -75,11 +77,38 @@ Checked against the TrainTicket sources and manifests at the pinned commit.
 
 **Deployment caveat.** The Istio manifests in `deployment/kubernetes-manifests/k8s-with-istio` (May 2021, images `0.0.4`) deploy the older architecture, which has no `ts-gateway-service`; there, `ts-ui-dashboard` routes requests. The gateway was added in August 2022 and is deployed by `quickstart-k8s`, which has no Istio. Plimsoll merges all manifests under the directory with all the code, so the 34 A3 findings (`INFO` since #24) describe a combination that the repository never deploys: the current gateway inside the 2021 mesh. If that gateway ran in a mesh with sidecar injection, the findings would hold. Filed as #49.
 
+## Code edges (#55)
+
+40 of the 45 services declare a `@LoadBalanced RestTemplate` and build the host with a private helper, `getServiceUrl("ts-order-service")` returning `"http://" + serviceName`. Since #55 a call to a method of the same class whose body is a single `return` is folded with its arguments, so these requests become edges. The [report](trainticket-report.md) was regenerated with the same command.
+
+**Result: 21 error, 224 warn, 554 info** (before: 0 error, 0 warn, 112 info). 167 edges instead of 39: the 39 gateway routes and 128 edges found in code. "Host computed at run time" notes went from 145 to 12.
+
+| Rule | Count | Detail |
+| --- | --- | --- |
+| A1 `ERROR` | 21 | e.g. `ts-config-service` at least ×3105 (`ts-seat-service` ×1035), `ts-auth-service` at least ×216 |
+| A5 `WARN` | 224 | paths with retries on 2 or more edges: the Istio default on every hop |
+| A3 `INFO` | 87 | POST edges retried 3 times by the Istio default, only when the request was not sent (34 before) |
+| A2a / A2b `INFO` | 295 / 167 | cannot evaluate: no deadline, and the RestTemplate layer's timeouts are `UNKNOWN` |
+
+**Hand check.**
+
+| Finding | Verdict | Notes |
+| --- | --- | --- |
+| Folded edges | correct | e.g. `ts-cancel-service→ts-order-service (GET /api/v1/orderservice/order/{orderId})` from `getServiceUrl("ts-order-service")` in `CancelServiceImpl`; the host's evidence names the helper's `return` line. |
+| RestTemplate retries `UNKNOWN` | correct to stay unknown | TrainTicket runs Spring Boot 2.3.12 with Nacos discovery 2.2.7, which sends `@LoadBalanced` RestTemplate calls through Netflix Ribbon, not Spring Cloud LoadBalancer; no module declares spring-retry. The http-client layer of all 128 code edges is `UNKNOWN` with a note; #130 covers only Spring Cloud LoadBalancer 5.0.x. |
+| Istio ×3 per hop | correct for the input | No VirtualService for the code edges' hosts either, so each gets the default 2 retries (ADR 0014 conditions: `not-sent` only for POST, hence A3 `INFO`). |
+| A1 `ERROR` on 21 services | real direction, over-counted size | The chain gateway → travel-plan → route-plan → travel / travel2 → seat → config gets ×3 per hop from Istio alone, so a deep call path does pass the limit of 10. But A1 sums edges from different request handlers of one service: travel-plan calls route-plan once from each of `getCheapest`, `getQuickest` and `getMinStation` (`TravelPlanServiceImpl.java:258, 270, 283`), and A1 counts all three for one request (×27 instead of ×9 at route-plan), compounding further down. Filed as #131. The figures are also "at least" because every code edge has an `UNKNOWN` fanout (`getCheapest` loops over the route plan results and asks seat-service twice per result through `getRestTicketNumber`, `TravelPlanServiceImpl.java:98, 117, 120`). |
+| A5 `WARN` on 224 paths | true positive in form | Every hop retries under the Istio default; with the RestTemplate layer `UNKNOWN`, the only retrying layer per edge is Istio. |
+
+The 12 requests still unresolved build the URL in `if` / `else` branches (a local initialised to `""`, then assigned `travel_service_url + …` or `travel2_service_url + …`, e.g. `RebookServiceImpl.java:297`) or take it as a parameter.
+
 ## Gaps (false negatives)
 
 | Gap | Where in TrainTicket | Follow-up |
 | --- | --- | --- |
-| Service-to-service calls in code are not edges | `RestTemplate` calls in 70 files, e.g. preserve → order, seat, travel, … | #37 |
+| Service-to-service calls in code are not edges | `RestTemplate` calls in 70 files, e.g. preserve → order, seat, travel, …; since #55 128 of them are edges, 12 built in branches or from parameters stay notes | #37, #55 (fixed) |
+| A1 sums code edges of different request handlers | travel-plan → route-plan from three handlers | #131 |
+| Ribbon retries of `@LoadBalanced` RestTemplate | every code edge's http-client layer is `UNKNOWN` | #51, #130 |
 | Version of the libraries | Gateway 2.2.x (Hoxton) and Istio `v1alpha3`, while the KB covers Gateway 5.0.0 and Istio 1.31 | #51 |
 | Modules that are not services | `old-docs/Json2Shiviz`, `old-docs/Lib/ms-monitoring-core`, `ts-common` (a library); since #50 directories with code and no Spring Boot application, hint or config file are notes | #50 (fixed) |
 
