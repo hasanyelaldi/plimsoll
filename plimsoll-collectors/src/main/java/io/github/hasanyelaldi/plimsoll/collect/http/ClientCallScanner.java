@@ -2,8 +2,8 @@ package io.github.hasanyelaldi.plimsoll.collect.http;
 
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParseResult;
-import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.ParserConfiguration.LanguageLevel;
+import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.ImportDeclaration;
 import com.github.javaparser.ast.Node;
@@ -27,6 +27,8 @@ import com.github.javaparser.ast.expr.ObjectCreationExpr;
 import com.github.javaparser.ast.expr.StringLiteralExpr;
 import com.github.javaparser.ast.expr.TextBlockLiteralExpr;
 import com.github.javaparser.ast.expr.ThisExpr;
+import com.github.javaparser.ast.stmt.ReturnStmt;
+import com.github.javaparser.ast.stmt.Statement;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import com.github.javaparser.ast.type.Type;
 import io.github.hasanyelaldi.plimsoll.io.InvalidSpecException;
@@ -37,6 +39,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -55,8 +58,9 @@ import java.util.stream.Stream;
  *   <li>A <b>request</b> is a {@code WebClient} / {@code RestClient} chain ({@code .get()}, ... or
  *       {@code .method(HttpMethod.X)} directly followed by {@code .uri(...)}) or a {@code RestTemplate} call
  *       ({@code getForObject}, {@code postForEntity}, {@code exchange(url, HttpMethod.X, ...)}, ...).
- *   <li>Its <b>URI</b> is folded from string literals, {@code +}, {@code URI.create(...)}, and local variables and
- *       fields initialised with them. A field assigned elsewhere in its class still gives its initial value, and
+ *   <li>Its <b>URI</b> is folded from string literals, {@code +}, {@code URI.create(...)}, local variables and
+ *       fields initialised with them, and calls to a method of the same class whose body is a single
+ *       {@code return}, with its parameters bound to the call's arguments (one level, #55). A field assigned elsewhere in its class still gives its initial value, and
  *       the evidence names each assignment. Anything else, such as a host looked up with {@code DiscoveryClient},
  *       leaves the host UNKNOWN.
  *   <li>Its <b>client</b> is traced back from the receiver: built in place ({@code WebClient.builder()},
@@ -405,6 +409,15 @@ public final class ClientCallScanner {
 
     private List<Part> fold(Expression e, CallableDeclaration<?> callable, TypeDeclaration<?> type,
             List<String> caveats, int depth) {
+        return fold(e, callable, type, caveats, depth, null);
+    }
+
+    /**
+     * @param bound inside a helper method (#55): its parameters, folded at the call; null outside one, where a call
+     *              to a helper may be folded
+     */
+    private List<Part> fold(Expression e, CallableDeclaration<?> callable, TypeDeclaration<?> type,
+            List<String> caveats, int depth, Map<String, List<Part>> bound) {
         if (depth > MAX_DEPTH) {
             return List.of(new Part("{?}", false));
         }
@@ -415,22 +428,31 @@ public final class ClientCallScanner {
             return List.of(new Part(t.asString(), true));
         }
         if (e instanceof EnclosedExpr en) {
-            return fold(en.getInner(), callable, type, caveats, depth + 1);
+            return fold(en.getInner(), callable, type, caveats, depth + 1, bound);
         }
         if (e instanceof BinaryExpr b && b.getOperator() == BinaryExpr.Operator.PLUS) {
-            List<Part> out = new ArrayList<>(fold(b.getLeft(), callable, type, caveats, depth + 1));
-            out.addAll(fold(b.getRight(), callable, type, caveats, depth + 1));
+            List<Part> out = new ArrayList<>(fold(b.getLeft(), callable, type, caveats, depth + 1, bound));
+            out.addAll(fold(b.getRight(), callable, type, caveats, depth + 1, bound));
             return out;
         }
         if (e instanceof MethodCallExpr m && m.getNameAsString().equals("create") && m.getArguments().size() == 1
                 && m.getScope().filter(s -> Set.of("URI", "java.net.URI").contains(s.toString())).isPresent()) {
-            return fold(m.getArgument(0), callable, type, caveats, depth + 1);
+            return fold(m.getArgument(0), callable, type, caveats, depth + 1, bound);
+        }
+        if (e instanceof MethodCallExpr m && bound == null) {
+            Optional<List<Part>> helped = helper(m, callable, type, caveats, depth);
+            if (helped.isPresent()) {
+                return helped.get();
+            }
         }
         Optional<String> name = variableName(e);
         if (name.isPresent()) {
+            if (bound != null && e instanceof NameExpr && bound.containsKey(name.get())) {
+                return bound.get(name.get());
+            }
             Optional<VariableDeclarator> local = e instanceof NameExpr ? local(name.get(), callable) : Optional.empty();
             if (local.isPresent() && local.get().getInitializer().isPresent()) {
-                return fold(local.get().getInitializer().get(), callable, type, caveats, depth + 1);
+                return fold(local.get().getInitializer().get(), callable, type, caveats, depth + 1, bound);
             }
             if (local.isEmpty()) {
                 Optional<VariableDeclarator> field = type.getFields().stream().flatMap(f -> f.getVariables().stream())
@@ -439,12 +461,42 @@ public final class ClientCallScanner {
                     for (AssignExpr a : assignments(name.get(), type)) {
                         caveats.add("field " + name.get() + " is also assigned at " + unit.file() + ":" + line(a));
                     }
-                    return fold(field.get().getInitializer().get(), callable, type, caveats, depth + 1);
+                    return fold(field.get().getInitializer().get(), callable, type, caveats, depth + 1, bound);
                 }
             }
             return List.of(new Part("{" + name.get() + "}", false));
         }
         return List.of(new Part("{?}", false));
+    }
+
+    /**
+     * A call to the only method of its class with that name and number of parameters, whose body is a single
+     * {@code return <expr>}: the expression folded with the parameters bound to the call's arguments (#55). One
+     * level only: a helper's own calls stay holes.
+     */
+    private Optional<List<Part>> helper(MethodCallExpr call, CallableDeclaration<?> callable, TypeDeclaration<?> type,
+            List<String> caveats, int depth) {
+        if (call.getScope().isPresent() && !call.getScope().get().isThisExpr()) {
+            return Optional.empty();
+        }
+        List<MethodDeclaration> candidates = type.getMethodsByName(call.getNameAsString()).stream()
+                .filter(md -> md.getParameters().size() == call.getArguments().size()).toList();
+        if (candidates.size() != 1 || candidates.get(0).getBody().isEmpty()) {
+            return Optional.empty();
+        }
+        MethodDeclaration helper = candidates.get(0);
+        List<Statement> statements = helper.getBody().get().getStatements();
+        if (statements.size() != 1 || !(statements.get(0) instanceof ReturnStmt ret) || ret.getExpression().isEmpty()) {
+            return Optional.empty();
+        }
+        Map<String, List<Part>> bound = new HashMap<>();
+        for (int i = 0; i < call.getArguments().size(); i++) {
+            bound.put(helper.getParameter(i).getNameAsString(),
+                    fold(call.getArgument(i), callable, type, caveats, depth + 1, null));
+        }
+        caveats.add(call + " folded from the return of " + helper.getNameAsString() + " at " + unit.file() + ":"
+                + line(ret));
+        return Optional.of(fold(ret.getExpression().get(), helper, type, caveats, depth + 1, bound));
     }
 
     private static String render(List<Part> parts) {

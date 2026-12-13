@@ -182,6 +182,66 @@ class ClientCallScannerTest {
     }
 
     @Test
+    void aHelperThatReturnsOneExpressionIsFoldedWithItsArguments() { // #55, TrainTicket getServiceUrl
+        List<ClientCall> calls = scan(HEADER + """
+                import org.springframework.http.HttpMethod;
+                class CancelServiceImpl {
+                    private final RestTemplate restTemplate;
+                    CancelServiceImpl(RestTemplate restTemplate) {
+                        this.restTemplate = restTemplate;
+                    }
+                    private String getServiceUrl(String serviceName) {
+                        return "http://" + serviceName;
+                    }
+                    void cancel(String orderId) {
+                        String order_service_url = getServiceUrl("ts-order-service");
+                        restTemplate.exchange(order_service_url + "/api/v1/orderservice/order/" + orderId,
+                                HttpMethod.GET, null, Object.class);
+                        restTemplate.postForObject(this.getServiceUrl("ts-inside-payment-service")
+                                + "/api/v1/inside_pay_service/inside_payment/drawback", null, Object.class);
+                    }
+                }
+                """);
+        assertThat(calls).extracting(c -> c.host().value(), ClientCall::operation).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("ts-order-service", "GET /api/v1/orderservice/order/{orderId}"),
+                org.assertj.core.groups.Tuple.tuple("ts-inside-payment-service",
+                        "POST /api/v1/inside_pay_service/inside_payment/drawback"));
+        assertThat(calls.get(0).host().source()).isEqualTo(Source.EXPLICIT);
+        assertThat(calls.get(0).host().evidence()).contains(
+                "getServiceUrl(\"ts-order-service\") folded from the return of getServiceUrl at C0.java:12");
+    }
+
+    @Test
+    void onlyAOneReturnHelperOfTheClassIsFoldedAndOnlyOneLevel() { // #55
+        List<ClientCall> calls = scan(HEADER + """
+                class T {
+                    private final RestTemplate restTemplate;
+                    private final Registry registry;
+                    T(RestTemplate restTemplate, Registry registry) {
+                        this.restTemplate = restTemplate;
+                        this.registry = registry;
+                    }
+                    private String url(String name) {
+                        String scheme = "http://";
+                        return scheme + name;
+                    }
+                    private String host(String name) { return "http://" + name; }
+                    private String host(String name, int port) { return "http://" + name + ":" + port; }
+                    private String twice(String name) { return host(name); }
+                    void calls() {
+                        restTemplate.getForObject(url("a-service") + "/x", Object.class);
+                        restTemplate.getForObject(host("b-service") + "/x", Object.class);
+                        restTemplate.getForObject(registry.host("c-service") + "/x", Object.class);
+                        restTemplate.getForObject(twice("d-service") + "/x", Object.class);
+                    }
+                }
+                """);
+        // url: two statements; registry.host: another receiver; twice: a helper calling a helper.
+        assertThat(calls).extracting(c -> c.host().isKnown() ? c.host().value() : "UNKNOWN")
+                .containsExactly("UNKNOWN", "b-service", "UNKNOWN", "UNKNOWN");
+    }
+
+    @Test
     void injectedBuilderWithoutALoadBalancedBeanIsNotLoadBalanced() {
         ClientCall c = only(HEADER + """
                 class C {
