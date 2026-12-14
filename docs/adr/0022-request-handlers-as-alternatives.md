@@ -1,6 +1,6 @@
 # 0022 Request handlers as alternatives
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
 - Issue: #131 (also #58)
 - Amends: ADR 0012 (Alternative edges in amplification)

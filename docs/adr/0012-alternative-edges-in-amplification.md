@@ -4,6 +4,7 @@
 - Date: 2026-10-28
 - Issue: #48
 - Amends: the PLM-A1 formula in CLAUDE.md
+- Amended by: 0022 (an alternative may be several edges: request handlers)
 
 ## Context and problem statement
 
