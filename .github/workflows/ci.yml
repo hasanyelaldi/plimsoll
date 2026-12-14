@@ -14,7 +14,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - run: ./mvnw -B verify
+      # -U: re-check artifacts a cached failed download marked as missing (a Maven Central 429 was cached as
+      # "absent" and broke later runs with the same cache key)
+      - run: ./mvnw -B -U verify
 
   # The GitHub Action (action.yml, #76) on the checkout example; no upload to code scanning. `build` runs the jar built
   # here; `release` downloads the last release from Maven Central and checks its SHA-256 and signature (#83). Bump
@@ -36,7 +38,7 @@ jobs:
           java-version: '21'
           cache: maven
       - if: matrix.jar == 'build'
-        run: ./mvnw -B -q -DskipTests package
+        run: ./mvnw -B -U -q -DskipTests package
       - id: plimsoll
         uses: ./
         continue-on-error: true
