@@ -45,3 +45,81 @@
   unit: duration
   source: https://github.com/spring-cloud/spring-cloud-commons/blob/v5.0.3/spring-cloud-commons/src/main/java/org/springframework/cloud/client/loadbalancer/LoadBalancedRetryFactory.java
   verified_by: source
+
+- library: spring-cloud-loadbalancer-blocking
+  versions: "5.0.3"
+  parameter: spring.cloud.loadbalancer.retry.retryable-exceptions
+  value: java.io.IOException,java.util.concurrent.TimeoutException,org.springframework.cloud.client.loadbalancer.RetryableStatusCodeException,org.springframework.cloud.client.loadbalancer.reactive.RetryableStatusCodeException
+  unit: exceptions            # checked on the exception and its cause; retried for GET only (#135)
+  source: https://github.com/spring-cloud/spring-cloud-commons/blob/v5.0.3/spring-cloud-commons/src/main/java/org/springframework/cloud/client/loadbalancer/LoadBalancerProperties.java
+  verified_by: source
+
+- library: spring-cloud-loadbalancer-blocking
+  versions: "5.0.3"
+  parameter: spring.cloud.loadbalancer.retry.retryable-status-codes
+  value: none                 # empty set: no status code is retried; when set, GET only unless retry-on-all-operations
+  unit: status-codes
+  source: https://github.com/spring-cloud/spring-cloud-commons/blob/v5.0.3/spring-cloud-commons/src/main/java/org/springframework/cloud/client/loadbalancer/LoadBalancerProperties.java
+  verified_by: oracle
+
+# ADR 0014 (#135): the failure classes of the retryable exceptions. A blocking read timeout is a
+# SocketTimeoutException, an IOException, so `timeout` is retried with the connection failures and resets
+# (connectionFailuresResetsAndReadTimeoutsAreRetried).
+- library: spring-cloud-loadbalancer-blocking
+  versions: "5.0.3"
+  parameter: retryOn.java.io.IOException
+  value: not-sent,reset,timeout
+  unit: failure-classes
+  source: https://github.com/hasanyelaldi/plimsoll/blob/main/plimsoll-collectors/src/test/java/io/github/hasanyelaldi/plimsoll/collect/oracle/BlockingLoadBalancerRetryOracleTest.java
+  verified_by: oracle
+
+- library: spring-cloud-loadbalancer-blocking
+  versions: "5.0.3"
+  parameter: retryOn.java.util.concurrent.TimeoutException
+  value: timeout
+  unit: failure-classes
+  source: https://github.com/spring-cloud/spring-cloud-commons/blob/v5.0.3/spring-cloud-loadbalancer/src/main/java/org/springframework/cloud/loadbalancer/blocking/retry/BlockingLoadBalancedRetryPolicy.java
+  verified_by: source
+
+- library: spring-cloud-loadbalancer-blocking
+  versions: "5.0.3"
+  parameter: retryOn.org.springframework.cloud.client.loadbalancer.RetryableStatusCodeException
+  value: none
+  unit: failure-classes            # the interceptor's own signal for a retryable status code; codes are mapped by status
+  source: https://github.com/spring-cloud/spring-cloud-commons/blob/v5.0.3/spring-cloud-commons/src/main/java/org/springframework/cloud/client/loadbalancer/RetryLoadBalancerInterceptor.java
+  verified_by: source
+
+- library: spring-cloud-loadbalancer-blocking
+  versions: "5.0.3"
+  parameter: retryOn.org.springframework.cloud.client.loadbalancer.reactive.RetryableStatusCodeException
+  value: none
+  unit: failure-classes            # the WebClient filter's signal; never thrown on the blocking path
+  source: https://github.com/spring-cloud/spring-cloud-commons/blob/v5.0.3/spring-cloud-commons/src/main/java/org/springframework/cloud/client/loadbalancer/reactive/RetryableLoadBalancerExchangeFilterFunction.java
+  verified_by: source
+
+# ADR 0014 (#135): once it gives up, the caller gets the last try's IOException as the cause of RestTemplate's
+# ResourceAccessException (givingUpPassesTheLastErrorOnAsTheCause); a service without instances fails before
+# anything is sent, with an IllegalArgumentException, not a 503 (aServiceWithoutInstancesFailsWithoutSending...).
+- library: spring-cloud-loadbalancer-blocking
+  versions: "5.0.3"
+  parameter: givesUpAs.not-sent
+  value: not-sent
+  unit: failure-classes
+  source: https://github.com/hasanyelaldi/plimsoll/blob/main/plimsoll-collectors/src/test/java/io/github/hasanyelaldi/plimsoll/collect/oracle/BlockingLoadBalancerRetryOracleTest.java
+  verified_by: oracle
+
+- library: spring-cloud-loadbalancer-blocking
+  versions: "5.0.3"
+  parameter: givesUpAs.reset
+  value: reset
+  unit: failure-classes
+  source: https://github.com/hasanyelaldi/plimsoll/blob/main/plimsoll-collectors/src/test/java/io/github/hasanyelaldi/plimsoll/collect/oracle/BlockingLoadBalancerRetryOracleTest.java
+  verified_by: oracle
+
+- library: spring-cloud-loadbalancer-blocking
+  versions: "5.0.3"
+  parameter: givesUpAs.timeout
+  value: timeout
+  unit: failure-classes
+  source: https://github.com/hasanyelaldi/plimsoll/blob/main/plimsoll-collectors/src/test/java/io/github/hasanyelaldi/plimsoll/collect/oracle/BlockingLoadBalancerRetryOracleTest.java
+  verified_by: oracle

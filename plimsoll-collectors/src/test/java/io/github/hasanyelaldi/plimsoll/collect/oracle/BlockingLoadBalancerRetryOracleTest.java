@@ -250,4 +250,64 @@ class BlockingLoadBalancerRetryOracleTest {
         assertThat(tries(HttpMethod.GET, HttpStatus.SERVICE_UNAVAILABLE, props)).hasSize(2);
         assertThat(tries(HttpMethod.POST, HttpStatus.SERVICE_UNAVAILABLE, props)).hasSize(1);
     }
+
+    private record Outcome(int tries, Throwable error) {}
+
+    /** One GET through the load-balanced RestTemplate whose tries fail with {@code error}; what the caller gets. */
+    private static Outcome call(String service, IOException error) {
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(App.class)
+                .web(WebApplicationType.NONE)
+                .properties(GatewayRetryOracleTest.GATEWAY_OFF)
+                .properties(
+                        "spring.main.banner-mode=off",
+                        "spring.config.location=optional:classpath:none.yml",
+                        "spring.cloud.compatibility-verifier.enabled=false",
+                        "spring.cloud.loadbalancer.cache.enabled=false",
+                        "spring.cloud.discovery.client.simple.instances.backend[0].uri=http://backend-1:8080",
+                        "spring.cloud.discovery.client.simple.instances.backend[1].uri=http://backend-2:8080")
+                .run()) {
+            Backend backend = context.getBean(Backend.class);
+            if (error != null) {
+                backend.error = error;
+            }
+            Throwable failure = null;
+            try {
+                context.getBean(RestTemplate.class).getForObject("http://" + service + "/owners/1", String.class);
+            } catch (RuntimeException e) {
+                failure = e;
+            }
+            return new Outcome(backend.tries.size(), failure);
+        }
+    }
+
+    // ---- failure classes (ADR 0014, #135) ---------------------------------
+
+    /**
+     * Every IOException is retried, so a blocking read timeout, a SocketTimeoutException, is retried like a refused
+     * connection and a reset.
+     */
+    @Test
+    void connectionFailuresResetsAndReadTimeoutsAreRetried() {
+        assertThat(call("backend", new ConnectException("Connection refused")).tries()).isEqualTo(2);
+        assertThat(call("backend", new java.net.SocketException("Connection reset")).tries()).isEqualTo(2);
+        assertThat(call("backend", new java.net.SocketTimeoutException("Read timed out")).tries()).isEqualTo(2);
+    }
+
+    /** Once it gives up, the caller gets the last try's IOException inside RestTemplate's ResourceAccessException. */
+    @Test
+    void givingUpPassesTheLastErrorOnAsTheCause() {
+        IOException last = new java.net.SocketTimeoutException("Read timed out");
+        Throwable e = call("backend", last).error();
+        assertThat(e).isInstanceOf(org.springframework.web.client.ResourceAccessException.class);
+        assertThat(e.getCause()).isSameAs(last);
+    }
+
+    /** A service without instances: nothing is sent, and the caller gets an exception, not a 503 response. */
+    @Test
+    void aServiceWithoutInstancesFailsWithoutSendingAndIsNotRetried() {
+        Outcome o = call("nobody", null);
+        assertThat(o.tries()).isZero();
+        assertThat(o.error()).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Service Instance cannot be null");
+    }
 }
