@@ -14,6 +14,11 @@ the report format and the rules.
   with spring-retry on the classpath, is on by default then, retries a GET only (any method with
   `retry-on-all-operations`), `(same + 1) x (next + 1)` tries, and never waits. Whether spring-retry is there is read
   from the module's build files; not declared is `UNKNOWN`, since another dependency may bring it.
+- Their retry conditions (ADR 0014, #135): the blocking path retries every IOException, so a read timeout
+  (`SocketTimeoutException`) is retried with connection failures and resets; once it gives up, the last error is
+  passed on inside RestTemplate's `ResourceAccessException`; a service without instances fails before anything is
+  sent, with no 503. Checked by `BlockingLoadBalancerRetryOracleTest`; the A3 tries and per-class A1 figures can use
+  them.
 - Client calls in code (#55): a URI built by a method of the same class whose body is a single `return`, such as
   TrainTicket's `getServiceUrl("ts-order-service")` returning `"http://" + serviceName`, is folded with the call's
   arguments, one level deep. The host's evidence names the helper's `return`. In TrainTicket, 128 RestTemplate

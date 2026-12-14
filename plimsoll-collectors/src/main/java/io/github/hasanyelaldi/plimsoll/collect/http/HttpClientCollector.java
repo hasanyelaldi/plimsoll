@@ -310,10 +310,14 @@ public final class HttpClientCollector {
      * method, which keeps the classes an upper bound.
      */
     private RetryConditions conditions(Val<Set<String>> on) {
-        return new RetryConditions(kb.retried(LB_KB, on, c -> {
+        return conditions(LB_KB, on);
+    }
+
+    private RetryConditions conditions(String library, Val<Set<String>> on) {
+        return new RetryConditions(kb.retried(library, on, c -> {
             Matcher m = STATUS.matcher(c);
             return m.matches() ? FailureClass.status(Integer.parseInt(m.group(1))).map(Set::of).orElse(Set.of()) : null;
-        }), kb.givesUpAs(LB_KB));
+        }), kb.givesUpAs(library));
     }
 
     private static final Pattern STATUS = Pattern.compile("status (\\d{3})( \\(GET only\\))?");
@@ -363,9 +367,10 @@ public final class HttpClientCollector {
         }
         String with = springRetry.evidence() + "; " + enabled.evidence();
         if (!"GET".equals(call.method().value()) && !allOperations.value()) {
-            return new Layer(KIND, noRetry(new Val<>(1, allOperations.source(), client + ": the blocking "
-                    + "LoadBalancer path retries GET only; " + call.method().value() + " " + call.method().evidence()
-                    + "; " + allOperations.evidence() + "; " + with), timeout), timeout);
+            String why = client + ": the blocking LoadBalancer path retries GET only; " + call.method().value() + " "
+                    + call.method().evidence() + "; " + allOperations.evidence() + "; " + with;
+            return new Layer(KIND, noRetry(new Val<>(1, allOperations.source(), why), timeout), timeout,
+                    conditions(BLOCKING_KB, Val.unknown(why)));
         }
         Val<Integer> same = setting(BLOCKING_KB, "max-retries-on-same-service-instance", HttpClientCollector::retries,
                 Integer::valueOf);
@@ -388,14 +393,17 @@ public final class HttpClientCollector {
         Val<Double> multiplier = none.isKnown() ? new Val<>(1.0, none.source(), why) : Val.unknown(why);
         Val<Duration> maxBackoff = none.isKnown() ? new Val<>(Duration.ZERO, none.source(), why) : Val.unknown(why);
         Val<Boolean> jitter = none.isKnown() ? new Val<>(false, none.source(), why) : Val.unknown(why);
-        Val<Set<String>> retryOn = Val.unknown(client + ": the failure classes of the blocking LoadBalancer path "
-                + "are not verified yet");
+        Val<Set<String>> retryOn = retryOn(BLOCKING_KB, where);
         return new Layer(KIND, new RetryPolicy(attempts, timeout, initial, multiplier, maxBackoff, jitter, retryOn),
-                timeout);
+                timeout, conditions(BLOCKING_KB, retryOn));
     }
 
     /** Exceptions are retried for every method; status codes for GET only, unless retry-on-all-operations. */
     private Val<Set<String>> retryOn(String where) {
+        return retryOn(LB_KB, where);
+    }
+
+    private Val<Set<String>> retryOn(String library, String where) {
         for (String custom : List.of("retryable-exceptions", "retry-on-all-exceptions")) {
             Optional<Property> p = property(custom);
             if (p.isPresent()) {
@@ -404,9 +412,9 @@ public final class HttpClientCollector {
                 return Val.unknown(RETRY + custom + " is not modelled yet (" + p.get().evidence() + ")");
             }
         }
-        Optional<DefaultsKb.Entry> exceptions = kb.lookup(LB_KB, RETRY + "retryable-exceptions");
+        Optional<DefaultsKb.Entry> exceptions = kb.lookup(library, RETRY + "retryable-exceptions");
         if (exceptions.isEmpty()) {
-            return Val.unknown("retryable-exceptions not set; no verified " + LB_KB + " default");
+            return Val.unknown("retryable-exceptions not set; no verified " + library + " default");
         }
         Set<String> on = new TreeSet<>();
         for (String e : exceptions.get().value().split(",")) {
@@ -420,7 +428,8 @@ public final class HttpClientCollector {
             if (codes.get().isPlaceholder()) {
                 return placeholder(codes.get());
             }
-            Val<Boolean> all = setting("retry-on-all-operations", HttpClientCollector::bool, Boolean::valueOf);
+            Val<Boolean> all = setting(library, "retry-on-all-operations", HttpClientCollector::bool,
+                    Boolean::valueOf);
             if (!all.isKnown()) {
                 return Val.unknown("retry-on-all-operations not known: " + all.evidence());
             }
@@ -431,10 +440,10 @@ public final class HttpClientCollector {
             evidence.add(all.evidence());
             source = Source.EXPLICIT;
         } else {
-            Optional<DefaultsKb.Entry> none = kb.lookup(LB_KB, RETRY + "retryable-status-codes")
+            Optional<DefaultsKb.Entry> none = kb.lookup(library, RETRY + "retryable-status-codes")
                     .filter(e -> e.value().equals("none"));
             if (none.isEmpty()) {
-                return Val.unknown("retryable-status-codes not set; no verified " + LB_KB + " default");
+                return Val.unknown("retryable-status-codes not set; no verified " + library + " default");
             }
             evidence.add("no retryable status codes; " + none.get().evidence());
         }

@@ -298,7 +298,11 @@ class HttpClientCollectorTest {
                 "pom.xml:12 (org.springframework.retry:spring-retry)", "verified by oracle");
         assertThat(get.initialBackoff().value()).isEqualTo(Duration.ZERO);
         assertThat(get.jitter().value()).isFalse();
-        assertThat(get.retryOn().source()).isEqualTo(Source.UNKNOWN);
+        assertThat(layer(d, 0).conditions().retried().value()).containsExactlyInAnyOrder(
+                FailureClass.NOT_SENT, FailureClass.RESET, FailureClass.TIMEOUT);
+        assertThat(layer(d, 0).conditions().retried().evidence()).contains("verified by oracle");
+        assertThat(layer(d, 1).conditions().givesUpAs().value())
+                .containsEntry(FailureClass.TIMEOUT, Set.of(FailureClass.TIMEOUT));
 
         RetryPolicy post = layer(d, 1).retry();
         assertThat(post.totalAttempts().value()).isEqualTo(1);
