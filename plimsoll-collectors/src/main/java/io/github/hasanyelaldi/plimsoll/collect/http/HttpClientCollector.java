@@ -51,7 +51,8 @@ import java.util.function.Function;
  * names (#37). A request becomes an edge only when its host is a service of the graph and its client goes through
  * Spring Cloud LoadBalancer, so the host is a service id; every other request becomes a note. A
  * {@code @LoadBalanced} WebClient gets the layer above. A {@code @LoadBalanced} RestTemplate or RestClient retries
- * through spring-retry's interceptor, which no oracle covers yet: its attempts are UNKNOWN. Per-client LoadBalancer properties
+ * through spring-retry's interceptor, only with spring-retry on the classpath, and for GET only
+ * ({@code BlockingLoadBalancerRetryOracleTest}, #130); without a known classpath its attempts are UNKNOWN. Per-client LoadBalancer properties
  * ({@code spring.cloud.loadbalancer.clients.<service>.*}), backoff and custom retryable exceptions are not modelled
  * yet: they give UNKNOWN and a note.
  */
@@ -59,6 +60,7 @@ public final class HttpClientCollector {
 
     public static final String KIND = "http-client";
     static final String LB_KB = "spring-cloud-loadbalancer";
+    static final String BLOCKING_KB = "spring-cloud-loadbalancer-blocking";
     static final String WEB_KB = "spring-web";
     private static final String RETRY = "spring.cloud.loadbalancer.retry.";
 
@@ -156,6 +158,17 @@ public final class HttpClientCollector {
     public static Discovered discover(String service, List<ClientCallScanner.ClientCall> calls, Set<String> services,
             EdgesHint hint, SpringProperties props, DefaultsKb kb,
             java.util.function.Function<ClientCallScanner.ClientCall, List<Layer>> outer) {
+        return discover(service, calls, services, hint, props, kb, outer,
+                Val.unknown("whether spring-retry is on the classpath was not read"));
+    }
+
+    /**
+     * @param springRetry whether spring-retry is on the caller's classpath: the blocking clients retry only with it
+     *                    (#130)
+     */
+    public static Discovered discover(String service, List<ClientCallScanner.ClientCall> calls, Set<String> services,
+            EdgesHint hint, SpringProperties props, DefaultsKb kb,
+            java.util.function.Function<ClientCallScanner.ClientCall, List<Layer>> outer, Val<Boolean> springRetry) {
         HttpClientCollector c = new HttpClientCollector(props, kb);
         Set<String> hinted = new TreeSet<>();
         Set<EdgeKey> hintEdges = new HashSet<>();
@@ -212,7 +225,7 @@ public final class HttpClientCollector {
             edges.add(new Edge(service, to, call.operation(), idempotent, fanout, outer.apply(call)));
             layers.put(key, call.client().equals("WebClient")
                     ? c.loadBalancedWebClient(to, call.qualifiedMethod(), call.loadBalanced().evidence())
-                    : c.unverifiedLoadBalanced(call));
+                    : c.loadBalancedBlocking(call, springRetry));
         }
         return new Discovered(edges, new Result(layers, c.notes));
     }
@@ -305,14 +318,80 @@ public final class HttpClientCollector {
 
     private static final Pattern STATUS = Pattern.compile("status (\\d{3})( \\(GET only\\))?");
 
-    /** A {@code @LoadBalanced} RestTemplate or RestClient: blocking LoadBalancer retries, not verified yet. */
-    private Layer unverifiedLoadBalanced(ClientCallScanner.ClientCall call) {
-        String why = "@LoadBalanced " + call.client() + " (" + call.loadBalanced().evidence()
-                + "): blocking LoadBalancer retries (spring-retry) are not verified yet";
-        notes.add(call.evidence() + ": " + call.qualifiedMethod() + " calls " + call.host().value() + " through a "
-                + "@LoadBalanced " + call.client() + "; its LoadBalancer retries are not verified yet and are UNKNOWN");
-        Val<Duration> timeout = Val.unknown(why);
-        return new Layer(KIND, unknownRetry(why, timeout), timeout);
+    /**
+     * A {@code @LoadBalanced} RestTemplate or RestClient (#130): spring-cloud-commons' retrying interceptor, only
+     * with spring-retry on the classpath. It retries a GET (any method with {@code retry-on-all-operations}),
+     * {@code (same + 1) x (next + 1)} tries, with no wait in between; other methods get one try.
+     */
+    private Layer loadBalancedBlocking(ClientCallScanner.ClientCall call, Val<Boolean> springRetry) {
+        String client = "@LoadBalanced " + call.client() + " (" + call.loadBalanced().evidence() + ")";
+        String where = call.qualifiedMethod();
+        String to = call.host().value();
+        Val<Duration> timeout = Val.unknown(client + ": the request factory's timeouts are not read");
+        if (props.names("spring", "cloud", "loadbalancer", "clients").contains(to)) {
+            notes.add(to + ": spring.cloud.loadbalancer.clients." + to
+                    + ".* found; per-client LoadBalancer properties are not modelled yet, retries of "
+                    + where + " are UNKNOWN");
+            return new Layer(KIND, unknownRetry("per-client LoadBalancer properties for " + to
+                    + " are not modelled", timeout), timeout);
+        }
+        Val<Boolean> enabled = setting(BLOCKING_KB, "enabled", HttpClientCollector::bool, Boolean::valueOf);
+        if (enabled.isKnown() && !enabled.value()) {
+            return new Layer(KIND, noRetry(new Val<>(1, enabled.source(), client + ": LoadBalancer retry off; "
+                    + enabled.evidence()), timeout), timeout);
+        }
+        if (!springRetry.isKnown() || !enabled.isKnown()) {
+            String why = client + ": the blocking LoadBalancer path retries only with spring-retry on the classpath; "
+                    + (springRetry.isKnown() ? "retry switch not known: " + enabled.evidence()
+                            : springRetry.evidence());
+            notes.add(call.evidence() + ": " + where + " calls " + to + " through a @LoadBalanced " + call.client()
+                    + "; " + (springRetry.isKnown() ? "its retry switch is not known"
+                            : "whether spring-retry is on its classpath is not known")
+                    + ", so its LoadBalancer retries are UNKNOWN");
+            return new Layer(KIND, unknownRetry(why, timeout), timeout);
+        }
+        if (!springRetry.value()) {
+            return new Layer(KIND, noRetry(new Val<>(1, springRetry.source(), client + ": no spring-retry, so the "
+                    + "LoadBalancer interceptor does not retry; " + springRetry.evidence()), timeout), timeout);
+        }
+        Val<Boolean> allOperations = setting(BLOCKING_KB, "retry-on-all-operations", HttpClientCollector::bool,
+                Boolean::valueOf);
+        if (!call.method().isKnown() || !allOperations.isKnown()) {
+            return new Layer(KIND, unknownRetry(client + ": the blocking LoadBalancer path retries GET only, unless "
+                    + "retry-on-all-operations; " + (call.method().isKnown() ? allOperations.evidence()
+                            : "HTTP method not known: " + call.method().evidence()), timeout), timeout);
+        }
+        String with = springRetry.evidence() + "; " + enabled.evidence();
+        if (!"GET".equals(call.method().value()) && !allOperations.value()) {
+            return new Layer(KIND, noRetry(new Val<>(1, allOperations.source(), client + ": the blocking "
+                    + "LoadBalancer path retries GET only; " + call.method().value() + " " + call.method().evidence()
+                    + "; " + allOperations.evidence() + "; " + with), timeout), timeout);
+        }
+        Val<Integer> same = setting(BLOCKING_KB, "max-retries-on-same-service-instance", HttpClientCollector::retries,
+                Integer::valueOf);
+        Val<Integer> next = setting(BLOCKING_KB, "max-retries-on-next-service-instance", HttpClientCollector::retries,
+                Integer::valueOf);
+        Val<Integer> attempts;
+        if (!same.isKnown() || !next.isKnown()) {
+            attempts = Val.unknown("LoadBalancer retries not known: " + same.evidence() + "; " + next.evidence());
+        } else {
+            Source source = same.source() == Source.EXPLICIT && next.source() == Source.EXPLICIT
+                    ? Source.EXPLICIT : Source.LIBRARY_DEFAULT;
+            attempts = new Val<>((same.value() + 1) * (next.value() + 1), source, client + ": (same instance "
+                    + same.value() + " + 1) x (next instance " + next.value() + " + 1); " + same.evidence() + "; "
+                    + next.evidence() + "; " + with);
+        }
+        Val<Duration> none = kb.defaultOr(BLOCKING_KB, RETRY + "backoff", t -> Duration.ZERO,
+                "back-off of the blocking LoadBalancer path");
+        String why = "no wait between LoadBalancer retries; " + none.evidence();
+        Val<Duration> initial = none.isKnown() ? new Val<>(Duration.ZERO, none.source(), why) : Val.unknown(why);
+        Val<Double> multiplier = none.isKnown() ? new Val<>(1.0, none.source(), why) : Val.unknown(why);
+        Val<Duration> maxBackoff = none.isKnown() ? new Val<>(Duration.ZERO, none.source(), why) : Val.unknown(why);
+        Val<Boolean> jitter = none.isKnown() ? new Val<>(false, none.source(), why) : Val.unknown(why);
+        Val<Set<String>> retryOn = Val.unknown(client + ": the failure classes of the blocking LoadBalancer path "
+                + "are not verified yet");
+        return new Layer(KIND, new RetryPolicy(attempts, timeout, initial, multiplier, maxBackoff, jitter, retryOn),
+                timeout);
     }
 
     /** Exceptions are retried for every method; status codes for GET only, unless retry-on-all-operations. */
@@ -388,13 +467,18 @@ public final class HttpClientCollector {
 
     /** {@code spring.cloud.loadbalancer.retry.<name>}, or its default from the knowledge base. */
     private <T> Val<T> setting(String name, Function<Property, T> parse, Function<String, T> parseKb) {
+        return setting(LB_KB, name, parse, parseKb);
+    }
+
+    private <T> Val<T> setting(String library, String name, Function<Property, T> parse,
+            Function<String, T> parseKb) {
         Optional<Property> p = property(name);
         if (p.isPresent()) {
             return p.get().isPlaceholder()
                     ? placeholder(p.get())
                     : Val.explicit(parse.apply(p.get()), p.get().evidence() + " (" + RETRY + name + ")");
         }
-        return kb.defaultOr(LB_KB, RETRY + name, parseKb, RETRY + name + " not set");
+        return kb.defaultOr(library, RETRY + name, parseKb, RETRY + name + " not set");
     }
 
     private Optional<Property> property(String name) {

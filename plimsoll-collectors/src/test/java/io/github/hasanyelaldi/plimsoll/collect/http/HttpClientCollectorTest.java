@@ -263,16 +263,71 @@ class HttpClientCollectorTest {
         assertThat(d.http().notes()).isEmpty();
     }
 
+    private static final Val<Boolean> RETRY = Val.explicit(true, "pom.xml:12 (org.springframework.retry:spring-retry)");
+
+    private static HttpClientCollector.Discovered blocking(String yml, Val<Boolean> springRetry, ClientCall... calls) {
+        return HttpClientCollector.discover("api-gateway", List.of(calls), SERVICES, null,
+                SpringProperties.parse(yml, "application.yml"), DefaultsKb.classpath(), c -> List.of(), springRetry);
+    }
+
+    private static Layer layer(HttpClientCollector.Discovered d, int i) {
+        return d.http().layerFor(d.edges().get(i)).orElseThrow();
+    }
+
     @Test
-    void loadBalancedRestTemplateIsAnEdgeWithUnknownAttempts() {
+    void loadBalancedRestTemplateWithoutAKnownClasspathHasUnknownAttempts() {
         HttpClientCollector.Discovered d = discover(null, call("GET", "vets-service", "RestTemplate", LB));
 
         Layer layer = d.http().layerFor(d.edges().get(0)).orElseThrow();
         assertThat(layer.retry().totalAttempts().source()).isEqualTo(Source.UNKNOWN);
         assertThat(layer.retry().totalAttempts().evidence())
-                .contains("@LoadBalanced RestTemplate", "not verified yet");
+                .contains("@LoadBalanced RestTemplate", "only with spring-retry on the classpath");
         assertThat(d.http().notes()).singleElement().asString()
                 .startsWith("C.java:9: p.C#m calls vets-service through a @LoadBalanced RestTemplate");
+    }
+
+    @Test
+    void withSpringRetryABlockingClientRetriesGetOnTheNextInstanceAndNothingElse() { // #130
+        HttpClientCollector.Discovered d = blocking("server.port: 8080", RETRY,
+                call("GET", "vets-service", "RestTemplate", LB), call("POST", "customers-service", "RestClient", LB));
+
+        RetryPolicy get = layer(d, 0).retry();
+        assertThat(get.totalAttempts().value()).isEqualTo(2);
+        assertThat(get.totalAttempts().source()).isEqualTo(Source.LIBRARY_DEFAULT);
+        assertThat(get.totalAttempts().evidence()).contains("(same instance 0 + 1) x (next instance 1 + 1)",
+                "pom.xml:12 (org.springframework.retry:spring-retry)", "verified by oracle");
+        assertThat(get.initialBackoff().value()).isEqualTo(Duration.ZERO);
+        assertThat(get.jitter().value()).isFalse();
+        assertThat(get.retryOn().source()).isEqualTo(Source.UNKNOWN);
+
+        RetryPolicy post = layer(d, 1).retry();
+        assertThat(post.totalAttempts().value()).isEqualTo(1);
+        assertThat(post.totalAttempts().evidence()).contains("retries GET only");
+        assertThat(d.http().notes()).isEmpty();
+    }
+
+    @Test
+    void blockingRetrySettingsAndSwitches() { // #130
+        String yml = """
+                spring.cloud.loadbalancer.retry:
+                  retry-on-all-operations: true
+                  max-retries-on-same-service-instance: 1
+                  max-retries-on-next-service-instance: 2
+                """;
+        RetryPolicy post = layer(blocking(yml, RETRY, call("POST", "customers-service", "RestTemplate", LB)), 0)
+                .retry();
+        assertThat(post.totalAttempts().value()).isEqualTo(6);
+        assertThat(post.totalAttempts().source()).isEqualTo(Source.EXPLICIT);
+
+        RetryPolicy off = layer(blocking("spring.cloud.loadbalancer.retry.enabled: false", Val.unknown("not read"),
+                call("GET", "vets-service", "RestTemplate", LB)), 0).retry();
+        assertThat(off.totalAttempts().value()).isEqualTo(1);
+        assertThat(off.totalAttempts().source()).isEqualTo(Source.EXPLICIT);
+
+        RetryPolicy without = layer(blocking("server.port: 8080", Val.explicit(false, "classpath has no spring-retry"),
+                call("GET", "vets-service", "RestTemplate", LB)), 0).retry();
+        assertThat(without.totalAttempts().value()).isEqualTo(1);
+        assertThat(without.totalAttempts().evidence()).contains("no spring-retry");
     }
 
     @Test
