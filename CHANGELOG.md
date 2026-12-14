@@ -8,6 +8,12 @@ the report format and the rules.
 
 ### Collectors
 
+- `@LoadBalanced` RestTemplate and RestClient edges get Spring Cloud LoadBalancer's blocking retries (#130), checked
+  by the new `BlockingLoadBalancerRetryOracleTest` against spring-cloud-commons 5.0.3 and spring-retry 2.0.13
+  (`kb/defaults/spring-cloud-loadbalancer-blocking.yaml`). Unlike the WebClient filter, the blocking path retries only
+  with spring-retry on the classpath, is on by default then, retries a GET only (any method with
+  `retry-on-all-operations`), `(same + 1) x (next + 1)` tries, and never waits. Whether spring-retry is there is read
+  from the module's build files; not declared is `UNKNOWN`, since another dependency may bring it.
 - Client calls in code (#55): a URI built by a method of the same class whose body is a single `return`, such as
   TrainTicket's `getServiceUrl("ts-order-service")` returning `"http://" + serviceName`, is folded with the call's
   arguments, one level deep. The host's evidence names the helper's `return`. In TrainTicket, 128 RestTemplate

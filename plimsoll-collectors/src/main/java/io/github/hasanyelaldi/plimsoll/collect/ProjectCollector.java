@@ -33,6 +33,7 @@ import io.github.hasanyelaldi.plimsoll.model.Edge;
 import io.github.hasanyelaldi.plimsoll.model.Layer;
 import io.github.hasanyelaldi.plimsoll.model.ServiceGraph;
 import io.github.hasanyelaldi.plimsoll.model.UnreadSource;
+import io.github.hasanyelaldi.plimsoll.model.Val;
 import io.github.hasanyelaldi.plimsoll.report.Coverage;
 import io.github.hasanyelaldi.plimsoll.report.Coverage.EdgeSearch;
 import io.github.hasanyelaldi.plimsoll.report.Coverage.ServiceSources;
@@ -283,7 +284,7 @@ public final class ProjectCollector {
                     SpringCloudCircuitBreakers.of(m.props(), customizations, kb), kb);
             HttpClientCollector.Discovered found = HttpClientCollector.discover(m.name(),
                     ClientCallScanner.scan(root, m.root().resolve("src/main/java")), modules.keySet(), m.hint(),
-                    m.props(), kb, wrapped::layersFor);
+                    m.props(), kb, wrapped::layersFor, springRetry(root, m.root()));
             wrapped.notes().forEach(n -> notes.add(m.name() + ": " + n));
             edges.addAll(found.edges());
             // code-found edges are searched for Spring Cloud CircuitBreaker runs too (#18)
@@ -417,6 +418,68 @@ public final class ProjectCollector {
 
     private static String relative(Path root, Path p) {
         return root.relativize(p).toString().replace('\\', '/');
+    }
+
+    /**
+     * Whether spring-retry is on the module's classpath, as far as its build files say (#130): a compile or runtime
+     * dependency on {@code org.springframework.retry:spring-retry} in its {@code pom.xml}, its parent's, or its Gradle
+     * build. Not declared is UNKNOWN: another dependency may bring it.
+     */
+    static Val<Boolean> springRetry(Path root, Path module) {
+        List<Path> files = new ArrayList<>(List.of(module.resolve("pom.xml"), module.resolve("build.gradle"),
+                module.resolve("build.gradle.kts")));
+        if (module.getParent() != null && module.getParent().startsWith(root)) {
+            files.add(module.getParent().resolve("pom.xml"));
+        }
+        List<String> read = new ArrayList<>();
+        for (Path f : files) {
+            if (!Files.isRegularFile(f)) {
+                continue;
+            }
+            String name = relative(root, f);
+            read.add(name);
+            List<String> lines;
+            try {
+                lines = Files.readAllLines(f, StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                throw new InvalidSpecException(name + ": cannot read: " + e.getMessage(), e);
+            }
+            int managed = 0;
+            for (int i = 0; i < lines.size(); i++) {
+                String line = lines.get(i);
+                managed += line.contains("<dependencyManagement>") ? 1 : 0;
+                managed -= line.contains("</dependencyManagement>") ? 1 : 0;
+                boolean declared = name.endsWith("pom.xml")
+                        ? line.contains("<artifactId>spring-retry</artifactId>") && managed == 0
+                                && !testScoped(lines, i)
+                        : line.contains("org.springframework.retry:spring-retry")
+                                && !line.strip().startsWith("test") && !line.strip().startsWith("//");
+                if (declared) {
+                    return Val.explicit(true, name + ":" + (i + 1) + " (org.springframework.retry:spring-retry)");
+                }
+            }
+        }
+        return Val.unknown("org.springframework.retry:spring-retry is not declared in "
+                + (read.isEmpty() ? "a build file" : String.join(", ", read))
+                + "; another dependency may bring it");
+    }
+
+    /** Whether the POM dependency around line {@code i} has the scope test or provided. */
+    private static boolean testScoped(List<String> lines, int i) {
+        int start = i;
+        while (start > 0 && !lines.get(start).contains("<dependency>")) {
+            start--;
+        }
+        for (int j = start; j < lines.size(); j++) {
+            String l = lines.get(j);
+            if (l.contains("<scope>test</scope>") || l.contains("<scope>provided</scope>")) {
+                return true;
+            }
+            if (l.contains("</dependency>")) {
+                return false;
+            }
+        }
+        return false;
     }
 
     /** A directory with an edges hint or a Spring configuration file. */

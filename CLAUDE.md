@@ -25,7 +25,7 @@ Status: v0.4.0 (12 Dec 2026), started 14 Oct 2026. License: Apache-2.0.
 ## Stack and commands
 
 Java 21, Maven multi-module build with the Maven Wrapper (`./mvnw`). All versions live as `<properties>` in the parent `pom.xml` and are managed in `<dependencyManagement>` / `<pluginManagement>`; child POMs never repeat a version.
-Libraries: picocli, Jackson (YAML, JSON), JGraphT, JavaParser (collectors), JUnit 5, AssertJ, jqwik, networknt json-schema-validator (test scope, SARIF schema check). Resilience4j is a **test-scope** dependency only, for oracle tests, with its version in the `resilience4j.version` property so CI can run a version matrix; so is Spring AI retry (`spring-ai.version`, 2.0.x because 2.1 needs Spring Boot 4.2). Use the latest stable versions. Ask before adding anything else.
+Libraries: picocli, Jackson (YAML, JSON), JGraphT, JavaParser (collectors), JUnit 5, AssertJ, jqwik, networknt json-schema-validator (test scope, SARIF schema check). Resilience4j is a **test-scope** dependency only, for oracle tests, with its version in the `resilience4j.version` property so CI can run a version matrix; so is Spring AI retry (`spring-ai.version`, 2.0.x because 2.1 needs Spring Boot 4.2), and spring-retry (`spring-retry.version`, for the blocking LoadBalancer oracle). Use the latest stable versions. Ask before adding anything else.
 
 The CLI module builds a single executable jar (`maven-shade-plugin`, `Main-Class` set, `finalName` = `plimsoll`).
 
@@ -89,11 +89,12 @@ Normalize attempt counts at the boundary. This mismatch is the first thing the t
 | HTTPRoute (Gateway API) as Istio converts it (ADR 0018) | `retry.attempts` | retries only; absent is `UNKNOWN` (2 in Istio, 1 by the Gateway API 1.7 CRD) | `attempts + 1` |
 | Spring Cloud Gateway `Retry` filter | `retries` | retries only (default 3, GET, 5XX, no backoff) | `retries + 1` |
 | Spring Cloud LoadBalancer (`@LoadBalanced` WebClient) | `max-retries-on-same-service-instance`, `max-retries-on-next-service-instance` | retries only; off unless `retry.enabled: true` is set | `(same + 1) × (next + 1)` |
+| Spring Cloud LoadBalancer (`@LoadBalanced` RestTemplate / RestClient, #130) | same two properties | retries only; only with spring-retry on the classpath, then on by default; GET only unless `retry-on-all-operations`; no backoff | `(same + 1) × (next + 1)` for GET, else 1 |
 | Envoy route in a sidecar `config_dump` (ADR 0016) | `retry_policy.num_retries` | retries only (default 1); no `retry_policy` is one try | `num_retries + 1` |
 | Spring AI 2.x `RetryTemplate` (`spring.ai.retry`) | `max-attempts` | retries only: Spring AI passes it to Framework 7 `maxRetries` (default 10, 11 tries) | `max-attempts + 1` |
 | Hand-written `generic` layer | `totalAttempts` | as named | value |
 
-The Resilience4j row is checked by `RetryAttemptCountingOracleTest`; the Spring AI row by `SpringAiRetryOracleTest` (2.0.3 and 2.0.0-M1); the Istio row against the v1.31 reference (`kb/defaults/istio.yaml`); the LoadBalancer row by `LoadBalancerRetryOracleTest` (exceptions are retried for every HTTP method, status codes for GET only). The Gateway row is checked by `GatewayRetryOracleTest` against the real gateway 5.0.3 (`statuses` adds to the default `series`); it also shows that filters run in list order, so a `CircuitBreaker` listed before `Retry` wraps all tries, and that a TimeLimiter timeout is never retried (the breaker answers 504).
+The Resilience4j row is checked by `RetryAttemptCountingOracleTest`; the Spring AI row by `SpringAiRetryOracleTest` (2.0.3 and 2.0.0-M1); the Istio row against the v1.31 reference (`kb/defaults/istio.yaml`); the LoadBalancer rows by `LoadBalancerRetryOracleTest` and `BlockingLoadBalancerRetryOracleTest` (exceptions are retried for every HTTP method, status codes for GET only). The Gateway row is checked by `GatewayRetryOracleTest` against the real gateway 5.0.3 (`statuses` adds to the default `series`); it also shows that filters run in list order, so a `CircuitBreaker` listed before `Retry` wraps all tries, and that a TimeLimiter timeout is never retried (the breaker answers 504).
 
 ## Analyzer rules (v0.1)
 

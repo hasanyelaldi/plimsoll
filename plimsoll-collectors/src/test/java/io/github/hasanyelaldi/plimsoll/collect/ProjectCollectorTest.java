@@ -12,6 +12,7 @@ import io.github.hasanyelaldi.plimsoll.model.Edge;
 import io.github.hasanyelaldi.plimsoll.model.Layer;
 import io.github.hasanyelaldi.plimsoll.model.Service;
 import io.github.hasanyelaldi.plimsoll.model.UnreadSource;
+import io.github.hasanyelaldi.plimsoll.model.Source;
 import io.github.hasanyelaldi.plimsoll.model.Val;
 import io.github.hasanyelaldi.plimsoll.report.Coverage;
 import io.github.hasanyelaldi.plimsoll.report.Coverage.EdgeSearch;
@@ -342,6 +343,55 @@ class ProjectCollectorTest {
                 "ts-common: not a service module: src/main/java with no Spring Boot application "
                         + "(@SpringBootApplication, SpringApplication.run), no edges-hint.yaml and no Spring "
                         + "configuration file (#50)");
+    }
+
+    @Test
+    void springRetryOnTheClasspathIsReadFromTheBuildFiles() throws IOException { // #130
+        write("a/pom.xml", """
+                <project>
+                  <dependencies>
+                    <dependency>
+                      <groupId>org.springframework.retry</groupId>
+                      <artifactId>spring-retry</artifactId>
+                    </dependency>
+                  </dependencies>
+                </project>
+                """);
+        write("b/pom.xml", """
+                <project>
+                  <dependencyManagement>
+                    <dependencies>
+                      <dependency>
+                        <groupId>org.springframework.retry</groupId>
+                        <artifactId>spring-retry</artifactId>
+                        <version>2.0.13</version>
+                      </dependency>
+                    </dependencies>
+                  </dependencyManagement>
+                  <dependencies>
+                    <dependency>
+                      <groupId>org.springframework.retry</groupId>
+                      <artifactId>spring-retry</artifactId>
+                      <scope>test</scope>
+                    </dependency>
+                  </dependencies>
+                </project>
+                """);
+        write("c/build.gradle.kts", """
+                dependencies {
+                    testImplementation("org.springframework.retry:spring-retry")
+                    implementation("org.springframework.retry:spring-retry:2.0.13")
+                }
+                """);
+        Path root = dir.toAbsolutePath().normalize();
+        assertThat(ProjectCollector.springRetry(root, root.resolve("a")))
+                .isEqualTo(Val.explicit(true, "a/pom.xml:5 (org.springframework.retry:spring-retry)"));
+        assertThat(ProjectCollector.springRetry(root, root.resolve("b")).source()).isEqualTo(Source.UNKNOWN);
+        assertThat(ProjectCollector.springRetry(root, root.resolve("b")).evidence())
+                .isEqualTo("org.springframework.retry:spring-retry is not declared in b/pom.xml; another dependency "
+                        + "may bring it");
+        assertThat(ProjectCollector.springRetry(root, root.resolve("c")))
+                .isEqualTo(Val.explicit(true, "c/build.gradle.kts:3 (org.springframework.retry:spring-retry)"));
     }
 
     @Test
