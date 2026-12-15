@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.regex.Matcher;
@@ -178,7 +179,7 @@ public final class HttpClientCollector {
                 hintEdges.add(new EdgeKey(service, h.to(), h.operation() != null ? h.operation() : h.qualifiedMethod()));
             }
         }
-        List<Edge> edges = new ArrayList<>();
+        Map<EdgeKey, List<ClientCallScanner.ClientCall>> accepted = new LinkedHashMap<>();
         Map<EdgeKey, Layer> layers = new LinkedHashMap<>();
         for (ClientCallScanner.ClientCall call : calls) {
             if (hinted.contains(call.qualifiedMethod())) {
@@ -214,20 +215,56 @@ public final class HttpClientCollector {
                 continue;
             }
             EdgeKey key = new EdgeKey(service, to, call.operation());
-            if (hintEdges.contains(key) || layers.containsKey(key)) {
+            if (hintEdges.contains(key)) {
                 continue;
             }
+            if (accepted.containsKey(key)) {
+                accepted.get(key).add(call);
+                continue;
+            }
+            accepted.put(key, new ArrayList<>(List.of(call)));
+            layers.put(key, call.client().equals("WebClient")
+                    ? c.loadBalancedWebClient(to, call.qualifiedMethod(), call.loadBalanced().evidence())
+                    : c.loadBalancedBlocking(call, springRetry));
+        }
+        List<Edge> edges = new ArrayList<>();
+        accepted.forEach((key, same) -> {
+            ClientCallScanner.ClientCall call = same.get(0);
             Val<Boolean> idempotent = call.method().isKnown()
                     ? HttpMethods.idempotent(call.method().value(), call.host().evidence(), kb)
                     : Val.unknown(call.method().evidence());
             Val<Integer> fanout = Val.unknown("found in code at " + call.evidence()
                     + "; no edges-hint.yaml entry gives its fanout (ADR 0009)");
-            edges.add(new Edge(service, to, call.operation(), idempotent, fanout, outer.apply(call)));
-            layers.put(key, call.client().equals("WebClient")
-                    ? c.loadBalancedWebClient(to, call.qualifiedMethod(), call.loadBalanced().evidence())
-                    : c.loadBalancedBlocking(call, springRetry));
-        }
+            edges.add(handlers(service, same, new Edge(service, key.to(), call.operation(), idempotent, fanout,
+                    outer.apply(call))));
+        });
         return new Discovered(edges, new Result(layers, c.notes));
+    }
+
+    /**
+     * ADR 0022: an edge every request of which a request handler reaches is an alternative of each such handler in
+     * the choice {@code requests of <service>}; an edge with a request no handler reaches is made outside them and
+     * stays out of the choice.
+     *
+     * @param same the requests that make the edge, the first one first
+     */
+    private static Edge handlers(String service, List<ClientCallScanner.ClientCall> same, Edge edge) {
+        Map<String, String> handlers = new TreeMap<>();
+        for (ClientCallScanner.ClientCall call : same) {
+            if (call.handlers().isEmpty()) {
+                return edge;
+            }
+            handlers.putAll(call.handlers());
+        }
+        List<String> requests = same.stream().map(ClientCallScanner.ClientCall::evidence).toList();
+        Val<String> choice = Val.explicit("requests of " + service, String.join(", ", requests)
+                + ": reached from request handlers of " + service + " (ADR 0022)");
+        List<String> where = new ArrayList<>();
+        handlers.forEach((name, at) -> where.add(name + " (" + at + ")"));
+        Val<Set<String>> alternatives = Val.explicit(Set.copyOf(handlers.keySet()),
+                String.join(", ", where) + " may reach " + String.join(", ", requests));
+        return new Edge(edge.from(), edge.to(), edge.operation(), edge.idempotent(), edge.fanout(), edge.layers(),
+                choice, alternatives);
     }
 
     // ---- WebClient + Spring Cloud LoadBalancer ---------------------------

@@ -97,17 +97,39 @@ Checked against the TrainTicket sources and manifests at the pinned commit.
 | Folded edges | correct | e.g. `ts-cancel-service→ts-order-service (GET /api/v1/orderservice/order/{orderId})` from `getServiceUrl("ts-order-service")` in `CancelServiceImpl`; the host's evidence names the helper's `return` line. |
 | RestTemplate retries `UNKNOWN` | correct to stay unknown | TrainTicket runs Spring Boot 2.3.12 with Nacos discovery 2.2.7, which sends `@LoadBalanced` RestTemplate calls through Netflix Ribbon, not Spring Cloud LoadBalancer; no module declares spring-retry. The http-client layer of all 128 code edges is `UNKNOWN` with a note. Since #130 Plimsoll models the blocking Spring Cloud LoadBalancer path, which retries only with spring-retry on the classpath; TrainTicket declares none, so the layer stays `UNKNOWN` (and Ribbon is not modelled). |
 | Istio ×3 per hop | correct for the input | No VirtualService for the code edges' hosts either, so each gets the default 2 retries (ADR 0014 conditions: `not-sent` only for POST, hence A3 `INFO`). |
-| A1 `ERROR` on 21 services | real direction, over-counted size | The chain gateway → travel-plan → route-plan → travel / travel2 → seat → config gets ×3 per hop from Istio alone, so a deep call path does pass the limit of 10. But A1 sums edges from different request handlers of one service: travel-plan calls route-plan once from each of `getCheapest`, `getQuickest` and `getMinStation` (`TravelPlanServiceImpl.java:258, 270, 283`), and A1 counts all three for one request (×27 instead of ×9 at route-plan), compounding further down. Filed as #131. The figures are also "at least" because every code edge has an `UNKNOWN` fanout (`getCheapest` loops over the route plan results and asks seat-service twice per result through `getRestTicketNumber`, `TravelPlanServiceImpl.java:98, 117, 120`). |
+| A1 `ERROR` on 21 services | real direction, over-counted size | The chain gateway → travel-plan → route-plan → travel / travel2 → seat → config gets ×3 per hop from Istio alone, so a deep call path does pass the limit of 10. But A1 sums edges from different request handlers of one service: travel-plan calls route-plan once from each of `getCheapest`, `getQuickest` and `getMinStation` (`TravelPlanServiceImpl.java:258, 270, 283`), and A1 counts all three for one request (×27 instead of ×9 at route-plan), compounding further down. Filed as #131, fixed below in [Request handlers (#131)](#request-handlers-131). The figures are also "at least" because every code edge has an `UNKNOWN` fanout (`getCheapest` loops over the route plan results and asks seat-service twice per result through `getRestTicketNumber`, `TravelPlanServiceImpl.java:98, 117, 120`). |
 | A5 `WARN` on 224 paths | true positive in form | Every hop retries under the Istio default; with the RestTemplate layer `UNKNOWN`, the only retrying layer per edge is Istio. |
 
 The 12 requests still unresolved build the URL in `if` / `else` branches (a local initialised to `""`, then assigned `travel_service_url + …` or `travel2_service_url + …`, e.g. `RebookServiceImpl.java:297`) or take it as a parameter.
+
+## Request handlers (#131)
+
+[ADR 0022](../docs/adr/0022-request-handlers-as-alternatives.md): a module's `@*Mapping` methods are its request handlers. A code edge belongs to every handler from which its calling method can be reached, matching calls by method name and number of arguments, and the code edges of one service form the choice `requests of <service>`. One request runs one handler, so A1 takes the most over handlers of what each one calls. The [report](trainticket-report.md) was regenerated with the same command.
+
+**Result: 17 error, 224 warn, 558 info** (before: 21 error, 224 warn, 554 info). 122 of the 128 code edges belong to at least one handler; 25 to two and 2 to three (one service method called from several handlers). No handler search went past the depth limit.
+
+| Service | Before | After | Why |
+| --- | --- | --- | --- |
+| `ts-route-plan-service` | at least ×27 | at least ×9 | gateway → travel-plan (Istio ×3), then one of `TravelPlanController#getByCheapest`, `#getByQuickest`, `#getByMinStation`, each calling route-plan once (Istio ×3): ×9. Before, all three were counted. Now below the limit: `INFO` |
+| `ts-config-service` | at least ×3105 | at least ×513 | the same per-handler max at travel-plan, route-plan, travel, travel2, seat |
+| `ts-station-service` | at least ×30942 | at least ×3564 | |
+| `ts-auth-service` | at least ×216 | at least ×27 | |
+| `ts-contacts-service`, `ts-inside-payment-service`, `ts-user-service` | ×36 / ×18 / ×36 | ×9 each | below the limit now: `INFO` |
+
+**Hand check.**
+
+| Finding | Verdict | Notes |
+| --- | --- | --- |
+| travel-plan → route-plan | correct | Three edges, one per handler; the A1 detail at route-plan says `max over 3 alternatives of requests of ts-travel-plan-service (TravelPlanController#getByCheapest)` (the first on a tie). |
+| Edges outside the choice | correct | The 5 code edges no handler reaches are dead code: `OrderServiceImpl#queryForStationId` (order, order-other) and the preserve services' station lookups are called only from commented-out lines and tests, and `CancelServiceImpl#sendEmail` only from a commented-out line (`CancelServiceImpl.java:87`). They stay summed, as before. |
+| Still above the limit | real direction | The deep chain gateway → travel-plan → route-plan → travel / travel2 → seat → config retries ×3 per hop under the Istio default, so 17 services stay above 10 with one handler per hop. Fanout stays `UNKNOWN`, so the figures stay "at least". |
 
 ## Gaps (false negatives)
 
 | Gap | Where in TrainTicket | Follow-up |
 | --- | --- | --- |
 | Service-to-service calls in code are not edges | `RestTemplate` calls in 70 files, e.g. preserve → order, seat, travel, …; since #55 128 of them are edges, 12 built in branches or from parameters stay notes | #37, #55 (fixed) |
-| A1 sums code edges of different request handlers | travel-plan → route-plan from three handlers | #131 |
+| A1 sums code edges of different request handlers | travel-plan → route-plan from three handlers | #131 (fixed by ADR 0022) |
 | Ribbon retries of `@LoadBalanced` RestTemplate | every code edge's http-client layer is `UNKNOWN` | #51, #130 |
 | Version of the libraries | Gateway 2.2.x (Hoxton) and Istio `v1alpha3`, while the KB covers Gateway 5.0.0 and Istio 1.31 | #51 |
 | Modules that are not services | `old-docs/Json2Shiviz`, `old-docs/Lib/ms-monitoring-core`, `ts-common` (a library); since #50 directories with code and no Spring Boot application, hint or config file are notes | #50 (fixed) |

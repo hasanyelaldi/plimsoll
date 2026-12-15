@@ -13,6 +13,12 @@ the report format and the rules.
   over its alternatives of the sum within each, and names the largest in its detail, e.g. `max over 3 alternatives of
   requests of tp (cheapest)`. An edge without `alternatives` is an alternative of its own, so ADR 0012 choices and
   every existing report are unchanged. PLM-C4 bounds tries per request the same way. No collector sets it yet.
+- Code edges are alternatives of the request handlers that reach them (ADR 0022, #131, part 2). `ClientCallScanner`
+  reads a module's `@RequestMapping` / `@GetMapping` / ... methods and follows calls in the module by method name and
+  number of arguments (depth 8); each request lists the handlers that may reach it. `HttpClientCollector.discover`
+  puts an edge every request of which a handler reaches in the choice `requests of <service>`, with those handlers as
+  its alternatives; an edge some request of which no handler reaches stays outside it. On TrainTicket A1 goes from
+  21 to 17 errors (route-plan at least ×27 → ×9, config ×3105 → ×513); petclinic's figures do not change.
 
 ### Collectors
 

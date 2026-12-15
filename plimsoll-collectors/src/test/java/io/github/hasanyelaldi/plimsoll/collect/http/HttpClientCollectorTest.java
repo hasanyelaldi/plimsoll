@@ -382,4 +382,33 @@ class HttpClientCollectorTest {
                 .containsExactly(org.assertj.core.api.Assertions.tuple("vets-service", "GET /x"));
         assertThat(d.http().notes()).isEmpty();
     }
+
+    // ---- request handlers as alternatives (ADR 0022) -----------------------
+
+    private static ClientCall handled(String method, String path, String at, Map<String, String> handlers) {
+        return new ClientCall("p.C#m", "WebClient", LB, Val.explicit(method, at),
+                Val.explicit("customers-service", at + ": uri"), path, "uri()", List.of(), at, handlers);
+    }
+
+    @Test
+    void codeEdgesReachedByHandlersAreAlternativesOfTheirHandlers() {
+        HttpClientCollector.Discovered d = discover(null,
+                handled("GET", "/a", "C.java:3", Map.of("Ctl#a", "Ctl.java:5")),
+                handled("GET", "/b", "C.java:4", Map.of("Ctl#b", "Ctl.java:7")),
+                handled("GET", "/b", "C.java:8", Map.of("Ctl#c", "Ctl.java:9")),
+                handled("GET", "/c", "C.java:6", Map.of("Ctl#a", "Ctl.java:5")),
+                handled("GET", "/c", "C.java:7", Map.of()));
+        assertThat(d.edges()).hasSize(3);
+        Edge a = d.edges().get(0);
+        assertThat(a.choice()).isEqualTo(Val.explicit("requests of api-gateway",
+                "C.java:3: reached from request handlers of api-gateway (ADR 0022)"));
+        assertThat(a.alternatives()).isEqualTo(Val.explicit(Set.of("Ctl#a"), "Ctl#a (Ctl.java:5) may reach C.java:3"));
+        Edge b = d.edges().get(1);
+        assertThat(b.alternatives()).isEqualTo(Val.explicit(Set.of("Ctl#b", "Ctl#c"),
+                "Ctl#b (Ctl.java:7), Ctl#c (Ctl.java:9) may reach C.java:4, C.java:8"));
+        Edge c = d.edges().get(2);
+        assertThat(c.operation()).isEqualTo("GET /c");
+        assertThat(c.choice()).as("one request of the edge is reached by no handler").isNull();
+        assertThat(c.alternatives()).isNull();
+    }
 }
