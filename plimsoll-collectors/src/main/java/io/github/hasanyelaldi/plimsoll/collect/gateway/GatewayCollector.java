@@ -64,7 +64,9 @@ import java.util.regex.Pattern;
  * UNKNOWN. An {@code operations} entry of the gateway's {@code edges-hint.yaml} overrides an operation's idempotency.
  *
  * <p>The routes of one gateway are alternatives: a request takes the first route whose predicates match, so every
- * edge carries the choice {@code routes of <gateway>} (ADR 0012, checked by {@code GatewayRetryOracleTest}).
+ * edge carries the choice {@code requests of <gateway>} (ADR 0012, checked by {@code GatewayRetryOracleTest}). Each
+ * route is an alternative of its own; the gateway's own request handlers are further alternatives of the same choice,
+ * set on its code edges by {@code HttpClientCollector} (ADR 0022, #58).
  *
  * <p>The first CircuitBreaker filter of a route is the breaker of its outermost gateway layer (ADR 0015); a further
  * one is noted. Filters run in the order they are listed, default-filters first, so a CircuitBreaker listed before
@@ -366,8 +368,9 @@ public final class GatewayCollector {
         List<String> patterns = patterns(route);
         String operation = patterns.isEmpty() ? "route " + id : String.join(",", patterns);
         Val<Integer> fanout = Val.explicit(1, "route " + id + " (" + evidenceOf(route) + ") forwards each request it matches once");
-        Val<String> choice = Val.explicit("routes of " + service, evidenceOf(path(prefix, "routes"))
-                + ": a request takes the first route whose predicates match (ADR 0012)");
+        Val<String> choice = Val.explicit("requests of " + service, evidenceOf(path(prefix, "routes"))
+                + ": a request takes the first route whose predicates match (ADR 0012), or one request handler of "
+                + service + " (ADR 0022)");
         return new Edge(service, to, operation, idempotent, fanout, layers, choice);
     }
 

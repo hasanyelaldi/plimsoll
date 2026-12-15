@@ -450,7 +450,7 @@ final class AmplificationRule {
     }
 
     /**
-     * "max over 2 alternatives of routes of gw", per choice of which at least two alternatives have an edge that
+     * "max over 2 alternatives of requests of gw", per choice of which at least two alternatives have an edge that
      * reaches {@code v}; the alternative with the most calls on {@code v} is named when it has a name (ADR 0022).
      */
     private static List<String> alternatives(String v, Run run, List<Edge> edges) {

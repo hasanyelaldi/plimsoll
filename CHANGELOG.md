@@ -19,6 +19,11 @@ the report format and the rules.
   puts an edge every request of which a handler reaches in the choice `requests of <service>`, with those handlers as
   its alternatives; an edge some request of which no handler reaches stays outside it. On TrainTicket A1 goes from
   21 to 17 errors (route-plan at least ×27 → ×9, config ×3105 → ×513); petclinic's figures do not change.
+- A Spring Cloud Gateway's routes and its own request handlers are alternatives of one choice (ADR 0022, #131, part
+  3; #58). The gateway's choice is renamed from `routes of <gateway>` to `requests of <gateway>`; each route stays an
+  alternative of its own, and the code edges of the gateway's handlers join the same choice. On petclinic
+  customers-service and visits-service go from at least ×3 to ×2: `ApiGatewayController#getOwnerDetails` is no longer
+  added to the routes. TrainTicket's figures do not change.
 
 ### Collectors
 
