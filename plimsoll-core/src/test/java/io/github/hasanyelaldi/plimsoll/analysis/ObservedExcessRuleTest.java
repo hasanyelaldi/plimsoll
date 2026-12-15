@@ -53,8 +53,7 @@ class ObservedExcessRuleTest {
     private static ServiceGraph withUnknownFanout(ServiceGraph g) {
         List<Edge> edges = new ArrayList<>();
         for (Edge e : g.edges()) {
-            edges.add(e.from().equals("orders") ? new Edge(e.from(), e.to(), e.operation(), e.idempotent(),
-                    Val.unknown("no hint"), e.layers(), e.choice()) : e);
+            edges.add(e.from().equals("orders") ? e.withFanout(Val.unknown("no hint")) : e);
         }
         return new ServiceGraph(g.services(), edges);
     }

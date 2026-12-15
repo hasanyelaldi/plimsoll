@@ -315,6 +315,100 @@ class AmplificationRuleTest {
         });
     }
 
+    // ---- alternatives of several edges (ADR 0022) ----------------------------
+
+    @Test
+    void callsOfDifferentHandlersAreAlternativesNotASum() {
+        AnalysisResult r = analyze("""
+                services:
+                  gw: { entry: true }
+                  tp: {}
+                  rp: {}
+                edges:
+                  - { from: gw, to: tp }
+                  - { from: tp, to: rp, operation: a, choice: requests of tp, alternatives: [cheapest], layers: [ { kind: generic, totalAttempts: 3 } ] }
+                  - { from: tp, to: rp, operation: b, choice: requests of tp, alternatives: [quickest], layers: [ { kind: generic, totalAttempts: 3 } ] }
+                  - { from: tp, to: rp, operation: c, choice: requests of tp, alternatives: [minStation], layers: [ { kind: generic, totalAttempts: 3 } ] }
+                """, new AnalysisOptions(2));
+        assertThat(load(r, "rp")).isEqualTo(n(3));
+        Finding f = findings(r, "PLM-A1").get(0);
+        assertThat(f.detail()).isEqualTo("×3 (tp ×1), limit 2; max over 3 alternatives of requests of tp (cheapest)");
+        assertThat(f.values()).filteredOn(v -> v.name().equals("tp→rp (a) alternatives")).singleElement()
+                .satisfies(v -> {
+                    assertThat(v.display()).contains("cheapest");
+                    assertThat(v.evidence()).isEqualTo("spec.yaml:7");
+                });
+    }
+
+    @Test
+    void theEdgesOfOneAlternativeAddUpAndTheLargestAlternativeIsNamed() {
+        // handler a calls rp twice (2 + 2 = 4), handler b once (3): one request runs one handler, so 4
+        AnalysisResult r = analyze("""
+                services:
+                  tp: { entry: true }
+                  rp: {}
+                edges:
+                  - { from: tp, to: rp, operation: z, choice: requests, alternatives: [b], layers: [ { kind: generic, totalAttempts: 3 } ] }
+                  - { from: tp, to: rp, operation: x, choice: requests, alternatives: [a], layers: [ { kind: generic, totalAttempts: 2 } ] }
+                  - { from: tp, to: rp, operation: y, choice: requests, alternatives: [a], layers: [ { kind: generic, totalAttempts: 2 } ] }
+                """, new AnalysisOptions(3));
+        assertThat(load(r, "rp")).isEqualTo(n(4));
+        assertThat(findings(r, "PLM-A1")).singleElement().extracting(Finding::detail)
+                .isEqualTo("×4, limit 3; max over 2 alternatives of requests (a)");
+    }
+
+    @Test
+    void anEdgeInSeveralAlternativesCountsInEach() {
+        // a = shared (2) + x (1) = 3; b = shared (2) + y (3) = 5
+        AnalysisResult r = analyze("""
+                services:
+                  s: { entry: true }
+                  t: {}
+                edges:
+                  - { from: s, to: t, operation: shared, choice: requests, alternatives: [a, b], layers: [ { kind: generic, totalAttempts: 2 } ] }
+                  - { from: s, to: t, operation: x, choice: requests, alternatives: [a] }
+                  - { from: s, to: t, operation: y, choice: requests, alternatives: [b], layers: [ { kind: generic, totalAttempts: 3 } ] }
+                """, new AnalysisOptions(4));
+        assertThat(load(r, "t")).isEqualTo(n(5));
+        assertThat(findings(r, "PLM-A1")).singleElement().extracting(Finding::detail)
+                .isEqualTo("×5, limit 4; max over 2 alternatives of requests (b)");
+    }
+
+    @Test
+    void anEdgeWithoutAlternativesIsAnAlternativeOfItsOwnNextToNamedOnes() {
+        // the route alone (×5) beats the handler's two calls (2 + 2): the winner has no name
+        AnalysisResult r = analyze("""
+                services:
+                  gw: { entry: true }
+                  c: {}
+                edges:
+                  - { from: gw, to: c, operation: route, choice: requests of gw, layers: [ { kind: generic, totalAttempts: 5 } ] }
+                  - { from: gw, to: c, operation: x, choice: requests of gw, alternatives: [details], layers: [ { kind: generic, totalAttempts: 2 } ] }
+                  - { from: gw, to: c, operation: y, choice: requests of gw, alternatives: [details], layers: [ { kind: generic, totalAttempts: 2 } ] }
+                """, new AnalysisOptions(4));
+        assertThat(load(r, "c")).isEqualTo(n(5));
+        assertThat(findings(r, "PLM-A1")).singleElement().extracting(Finding::detail)
+                .isEqualTo("×5, limit 4; max over 2 alternatives of requests of gw");
+    }
+
+    @Test
+    void contributorsFollowTheChosenAlternativeOnly() {
+        // handler a: tp->x (x3) then x->rp; handler b: tp->rp (x2). For rp: a gives 3, b gives 2.
+        AnalysisResult r = analyze("""
+                services:
+                  tp: { entry: true }
+                  x: {}
+                  rp: {}
+                edges:
+                  - { from: tp, to: rp, choice: requests, alternatives: [b], layers: [ { kind: generic, totalAttempts: 2 } ] }
+                  - { from: tp, to: x, choice: requests, alternatives: [a], layers: [ { kind: generic, totalAttempts: 3 } ] }
+                  - { from: x, to: rp }
+                """, new AnalysisOptions(2));
+        assertThat(load(r, "rp")).isEqualTo(n(3));
+        assertThat(findings(r, "PLM-A1")).filteredOn(f -> f.location().equals("rp")).singleElement()
+                .extracting(Finding::detail).isEqualTo("×3 (x ×3), limit 2; max over 2 alternatives of requests (a)");
+    }
+
     // ---- per failure class (ADR 0014) ----------------------------------------
 
     private static Finding a1(String yaml) {

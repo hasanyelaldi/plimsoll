@@ -49,7 +49,7 @@ public final class SpecLoader {
     private static final Set<String> TOP_KEYS = Set.of("services", "edges");
     private static final Set<String> SERVICE_KEYS = Set.of("entry", "deadline", "external");
     private static final Set<String> EDGE_KEYS = Set.of("from", "to", "operation", "idempotent", "fanout", "layers",
-            "choice");
+            "choice", "alternatives");
     private static final Set<String> LAYER_KEYS = Set.of(
             "kind", "maxAttempts", "attempts", "totalAttempts", "perTryTimeout", "backoff", "multiplier",
             "maxBackoff", "jitter", "retryOn", "overallTimeout", "circuitBreaker");
@@ -145,8 +145,24 @@ public final class SpecLoader {
             }
         }
         Entry choice = m.entries().get("choice");
+        Entry alt = m.entries().get("alternatives");
+        Val<Set<String>> alternatives = null;
+        if (alt != null) {
+            if (choice == null) {
+                throw error(alt.keyLine(), "'alternatives' needs a 'choice' (ADR 0022)");
+            }
+            Set<String> names = new TreeSet<>();
+            for (Node n : list(alt.value(), "alternatives").items()) {
+                names.add(scalar(new Entry(alt.keyLine(), n), "alternatives", null, "a list of strings").text());
+            }
+            if (names.isEmpty()) {
+                throw error(alt.keyLine(), "'alternatives' must not be empty");
+            }
+            alternatives = Val.explicit(Set.copyOf(names), at(alt.keyLine()));
+        }
         return new Edge(from, to, op == null ? null : string(op, "operation"), booleanVal(m, "idempotent"), fanout,
-                layers, choice == null ? null : Val.explicit(string(choice, "choice"), at(choice.keyLine())));
+                layers, choice == null ? null : Val.explicit(string(choice, "choice"), at(choice.keyLine())),
+                alternatives);
     }
 
     private Layer layer(MapNode m) {
