@@ -128,13 +128,13 @@ edges:
 
 - Durations are strings (`300ms`, `1s`). `perTryTimeout` and `overallTimeout` also take `unlimited`.
 - Layer `kind` is `resilience4j` (attempts as `maxAttempts`), `istio` (`attempts`, retries only), `http-client` or `generic` (`totalAttempts`). See [Attempt counting](#attempt-counting).
-- A layer also takes `perTryTimeout`, `backoff`, `multiplier`, `maxBackoff`, `jitter`, `retryOn` and `overallTimeout`; an edge takes `operation`, `idempotent`, `fanout` and `choice`.
+- A layer also takes `perTryTimeout`, `backoff`, `multiplier`, `maxBackoff`, `jitter`, `retryOn` and `overallTimeout`; an edge takes `operation`, `idempotent`, `fanout`, `choice` and `alternatives`.
 - `retryOn` lists the failure classes the layer retries ([ADR 0014](docs/adr/0014-failure-classes-and-retry-conditions.md)): `not-sent`, `reset`, `timeout`, `status-500`, `status-502`, `status-503`, `status-504`, `status-5xx-other`, `status-409`, `status-429`, `status-4xx-other`, or a status code such as `503`. Without it the layer retries every class.
 - Layers are listed outermost first.
 - A layer may have a `circuitBreaker` with `name`, `position` (`wraps-all-tries`: outside the layer's retry; `each-try`: inside it), `failureRateThreshold` (percent), `slidingWindowType` (`count-based` or `time-based`), `slidingWindowSize`, `minimumNumberOfCalls` and `waitDurationInOpenState` ([ADR 0015](docs/adr/0015-circuit-breakers-in-the-model.md)). The report lists breakers after the findings; no rule uses them yet.
 - An absent `multiplier` means fixed backoff, an absent `fanout` means 1; any other absent field is `UNKNOWN`.
 - A service may say `external: true` for a callee outside the system, such as an LLM provider ([ADR 0019](docs/adr/0019-external-callees.md)). It cannot be an entry or call anything; A1 counts it against the same limit, and A2b skips it unless it has a `deadline`.
-- `choice: <name>` marks edges from one service that are alternatives (only one is taken per request, [ADR 0012](docs/adr/0012-alternative-edges-in-amplification.md)).
+- `choice: <name>` marks edges from one service that are alternatives (only one is taken per request, [ADR 0012](docs/adr/0012-alternative-edges-in-amplification.md)). With `alternatives: [a, b]` an edge of a choice belongs to the named alternatives, and one request makes every edge of one alternative, such as the calls of one request handler ([ADR 0022](docs/adr/0022-request-handlers-as-alternatives.md)).
 
 ### A directory of services
 

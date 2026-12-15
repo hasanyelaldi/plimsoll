@@ -67,8 +67,7 @@ final class ObservedExcessRule {
 
     /** Tries per request of the caller the edges allow, or {@code null} when an attempt count or fanout is UNKNOWN. */
     private static BigInteger allowed(List<Edge> edges) {
-        BigInteger sum = BigInteger.ZERO;
-        Map<String, BigInteger> best = new TreeMap<>();
+        List<BigInteger> weights = new ArrayList<>();
         for (Edge e : edges) {
             if (!e.fanout().isKnown()) {
                 return null;
@@ -80,16 +79,10 @@ final class ObservedExcessRule {
                 }
                 weight = weight.multiply(BigInteger.valueOf(l.retry().totalAttempts().value()));
             }
-            if (e.choice() == null) {
-                sum = sum.add(weight);
-            } else {
-                best.merge(e.choice().value(), weight, BigInteger::max);
-            }
+            weights.add(weight);
         }
-        for (BigInteger b : best.values()) {
-            sum = sum.add(b);
-        }
-        return sum;
+        List<Integer> indices = java.util.stream.IntStream.range(0, edges.size()).boxed().toList();
+        return Alternatives.total(indices, edges, weights::get);
     }
 
     private static List<UsedValue> edgeValues(ServiceGraph graph, Edge e) {
@@ -102,6 +95,9 @@ final class ObservedExcessRule {
         values.add(UsedValue.of(where + " fanout", e.fanout()));
         if (e.choice() != null) {
             values.add(UsedValue.of(where + " choice", e.choice()));
+        }
+        if (e.alternatives() != null) {
+            values.add(UsedValue.of(where + " alternatives", e.alternatives()));
         }
         return values;
     }

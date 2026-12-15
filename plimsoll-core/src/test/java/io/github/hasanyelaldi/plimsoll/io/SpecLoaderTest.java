@@ -235,4 +235,27 @@ class SpecLoaderTest {
         assertThat(g.edges().get(0).layers().get(0).retry().totalAttempts())
                 .isEqualTo(io.github.hasanyelaldi.plimsoll.model.Val.explicit(11, "t.yaml:2 (maxAttempts 10 + 1)"));
     }
+
+    /** ADR 0022. */
+    @Test
+    void anEdgeOfAChoiceMayNameItsAlternatives() {
+        var g = SpecLoader.parse("""
+                services: { a: { entry: true }, b: {} }
+                edges:
+                  - { from: a, to: b, choice: requests of a, alternatives: [get, list] }
+                  - { from: a, to: b, operation: x, choice: requests of a }
+                """, "t.yaml");
+        assertThat(g.edges().get(0).alternatives())
+                .isEqualTo(io.github.hasanyelaldi.plimsoll.model.Val.explicit(java.util.Set.of("get", "list"),
+                        "t.yaml:3"));
+        assertThat(g.edges().get(1).alternatives()).isNull();
+        assertInvalid("""
+                services: { a: { entry: true }, b: {} }
+                edges: [ { from: a, to: b, alternatives: [get] } ]
+                """, "'alternatives' needs a 'choice' (ADR 0022)");
+        assertInvalid("""
+                services: { a: { entry: true }, b: {} }
+                edges: [ { from: a, to: b, choice: c, alternatives: [] } ]
+                """, "'alternatives' must not be empty");
+    }
 }

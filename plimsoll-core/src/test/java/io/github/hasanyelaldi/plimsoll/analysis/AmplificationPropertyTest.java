@@ -38,6 +38,22 @@ class AmplificationPropertyTest {
     }
 
     private static String spec(List<int[]> edges, boolean choices) {
+        return spec(edges, choices ? Grouping.OWN : Grouping.NONE);
+    }
+
+    /** How the edges of the generated specs are grouped. */
+    private enum Grouping {
+        /** no choice: every edge is made by every request */
+        NONE,
+        /** one choice per service, every edge an alternative of its own (ADR 0012) */
+        OWN,
+        /** one choice per service, every edge an alternative named after it (ADR 0022) */
+        NAMED,
+        /** one choice per service, every edge in the one alternative {@code all} */
+        ONE
+    }
+
+    private static String spec(List<int[]> edges, Grouping grouping) {
         StringBuilder y = new StringBuilder("services:\n  s0: { entry: true }\n");
         for (int i = 1; i < 6; i++) {
             y.append("  s").append(i).append(": {}\n");
@@ -46,7 +62,12 @@ class AmplificationPropertyTest {
         for (int k = 0; k < edges.size(); k++) {
             int[] e = edges.get(k);
             y.append("  - { from: s").append(e[0]).append(", to: s").append(e[1]).append(", operation: op").append(k)
-                    .append(choices ? ", choice: routes" : "")
+                    .append(switch (grouping) {
+                        case NONE -> "";
+                        case OWN -> ", choice: routes";
+                        case NAMED -> ", choice: routes, alternatives: [alt" + k + "]";
+                        case ONE -> ", choice: routes, alternatives: [all]";
+                    })
                     .append(", layers: [ { kind: generic, totalAttempts: ").append(e[2]).append(" } ] }\n");
         }
         return y.toString();
@@ -86,6 +107,28 @@ class AmplificationPropertyTest {
         for (var a : max.amplification()) {
             assertThat(a.value()).isLessThanOrEqualTo(Specs.load(sum, a.service()));
             assertThat(a.value()).isPositive();
+        }
+    }
+
+    @Property
+    void namingEachAlternativeAfterItsOneEdgeChangesNoLoad(
+            @ForAll @Size(max = 14) List<@IntRange(min = 0, max = 35) Integer> codes) {
+        List<int[]> edges = dag(codes);
+        AnalysisResult own = Specs.analyze(spec(edges, Grouping.OWN));
+        AnalysisResult named = Specs.analyze(spec(edges, Grouping.NAMED));
+        for (var a : own.amplification()) {
+            assertThat(Specs.load(named, a.service())).isEqualTo(a.value());
+        }
+    }
+
+    @Property
+    void oneAlternativeHoldingEveryEdgeIsTheSumOverAllPaths(
+            @ForAll @Size(max = 14) List<@IntRange(min = 0, max = 35) Integer> codes) {
+        List<int[]> edges = dag(codes);
+        AnalysisResult r = Specs.analyze(spec(edges, Grouping.ONE));
+        for (var a : r.amplification()) {
+            int target = Integer.parseInt(a.service().substring(1));
+            assertThat(a.value()).isEqualTo(pathSum(edges, 0, target));
         }
     }
 }

@@ -34,7 +34,9 @@ import org.jgrapht.traverse.TopologicalOrderIterator;
  * them (ADR 0012). Per target {@code v}, the calls one request to {@code u} causes on {@code v} are
  * {@code R_v(u) = Σ E·fanout·R_v(to)} over the other edges of {@code u} plus, per choice, the largest
  * {@code E·fanout·R_v(to)} among its edges; {@code R_v(v) = 1} and {@code L(v) = R_v(entry)}. Without choices this
- * is the sum above. Each service gets its own worst choice, so every {@code L(v)} is still an upper bound.
+ * is the sum above. Each service gets its own worst choice, so every {@code L(v)} is still an upper bound. An
+ * alternative may hold several edges (ADR 0022): per choice the largest is then the most over its alternatives of
+ * the sum within each; an edge without {@link Edge#alternatives()} is an alternative of its own.
  *
  * <p>A cycle reachable from an entry makes the bound infinite: {@code ERROR UNBOUNDED}. Every service
  * reachable from such a cycle is unbounded too; the rest is still computed exactly.
@@ -243,50 +245,34 @@ final class AmplificationRule {
                 r.put(u, BigInteger.ONE);
                 continue;
             }
-            BigInteger sum = BigInteger.ZERO;
-            Map<String, BigInteger> best = new TreeMap<>();
-            for (int i : new TreeSet<>(dag.outgoingEdgesOf(u))) {
-                Edge e = edges.get(i);
-                BigInteger calls = weight.apply(i).multiply(r.get(dag.getEdgeTarget(i)));
-                if (e.choice() == null) {
-                    sum = sum.add(calls);
-                } else {
-                    best.merge(e.choice().value(), calls, BigInteger::max);
-                }
-            }
-            for (BigInteger b : best.values()) {
-                sum = sum.add(b);
-            }
-            r.put(u, sum);
+            List<Integer> out = List.copyOf(new TreeSet<>(dag.outgoingEdgesOf(u)));
+            r.put(u, Alternatives.total(out, edges, i -> weight.apply(i).multiply(r.get(dag.getEdgeTarget(i)))));
         }
         return r;
     }
 
     /**
-     * The edges that make {@code L(v)}: every edge that reaches {@code v}, except that of each choice only the
-     * alternative with the most calls on {@code v} is kept, the first in edge order on a tie.
+     * The edges that make {@code L(v)}: every edge that reaches {@code v}, except that of each choice only the edges
+     * of the alternative with the most calls on {@code v} are kept, the first in edge order on a tie.
      */
     private static Set<Integer> chosen(String v, Run run, List<Edge> edges) {
         Map<String, BigInteger> r = perRequest(v, run.dag(), run.topo(), edges, i -> weight(edges.get(i)));
         Set<Integer> out = new TreeSet<>();
         for (String u : run.topo()) {
-            Map<String, Integer> bestEdge = new TreeMap<>();
-            Map<String, BigInteger> bestCalls = new TreeMap<>();
-            for (int i : new TreeSet<>(run.dag().outgoingEdgesOf(u))) {
-                Edge e = edges.get(i);
-                BigInteger calls = weight(e).multiply(r.get(run.dag().getEdgeTarget(i)));
-                if (calls.signum() == 0) {
-                    continue;
-                }
-                if (e.choice() == null) {
+            List<Integer> outgoing = List.copyOf(new TreeSet<>(run.dag().outgoingEdgesOf(u)));
+            IntFunction<BigInteger> calls = i -> weight(edges.get(i)).multiply(r.get(run.dag().getEdgeTarget(i)));
+            for (int i : Alternatives.free(outgoing, edges)) {
+                if (calls.apply(i).signum() > 0) {
                     out.add(i);
-                } else if (!bestCalls.containsKey(e.choice().value())
-                        || calls.compareTo(bestCalls.get(e.choice().value())) > 0) {
-                    bestCalls.put(e.choice().value(), calls);
-                    bestEdge.put(e.choice().value(), i);
                 }
             }
-            out.addAll(bestEdge.values());
+            for (List<Alternatives.Alternative> alternatives : Alternatives.of(outgoing, edges).values()) {
+                for (int i : Alternatives.most(alternatives, calls).edges()) {
+                    if (calls.apply(i).signum() > 0) {
+                        out.add(i);
+                    }
+                }
+            }
         }
         return out;
     }
@@ -463,21 +449,28 @@ final class AmplificationRule {
         return "by failure class at " + v + ": " + String.join(", ", parts);
     }
 
-    /** "max over 2 alternatives of routes of gw", per choice of which at least two edges reach {@code v}. */
+    /**
+     * "max over 2 alternatives of routes of gw", per choice of which at least two alternatives have an edge that
+     * reaches {@code v}; the alternative with the most calls on {@code v} is named when it has a name (ADR 0022).
+     */
     private static List<String> alternatives(String v, Run run, List<Edge> edges) {
         Set<String> ancestors = walk(Set.of(v), run.dag(), true, x -> true);
+        Map<String, BigInteger> r = perRequest(v, run.dag(), run.topo(), edges, i -> weight(edges.get(i)));
         List<String> out = new ArrayList<>();
         for (String u : run.topo()) {
-            Map<String, Integer> reaching = new TreeMap<>();
-            for (int i : new TreeSet<>(run.dag().outgoingEdgesOf(u))) {
-                Edge e = edges.get(i);
-                if (e.choice() != null && ancestors.contains(u) && ancestors.contains(run.dag().getEdgeTarget(i))) {
-                    reaching.merge(e.choice().value(), 1, Integer::sum);
-                }
+            if (!ancestors.contains(u)) {
+                continue;
             }
-            reaching.forEach((choice, n) -> {
-                if (n > 1) {
-                    out.add("max over " + n + " alternatives of " + choice);
+            List<Integer> outgoing = List.copyOf(new TreeSet<>(run.dag().outgoingEdgesOf(u)));
+            IntFunction<BigInteger> calls = i -> weight(edges.get(i)).multiply(r.get(run.dag().getEdgeTarget(i)));
+            Alternatives.of(outgoing, edges).forEach((choice, alternatives) -> {
+                List<Alternatives.Alternative> reaching = alternatives.stream()
+                        .filter(a -> a.edges().stream().anyMatch(i -> ancestors.contains(run.dag().getEdgeTarget(i))))
+                        .toList();
+                if (reaching.size() > 1) {
+                    Alternatives.Alternative most = Alternatives.most(reaching, calls);
+                    out.add("max over " + reaching.size() + " alternatives of " + choice
+                            + (most.name() == null ? "" : " (" + most.name() + ")"));
                 }
             });
         }
@@ -522,6 +515,9 @@ final class AmplificationRule {
         }
         if (e.choice() != null) {
             values.add(UsedValue.of(where + " choice", e.choice()));
+        }
+        if (e.alternatives() != null) {
+            values.add(UsedValue.of(where + " alternatives", e.alternatives()));
         }
         return values;
     }

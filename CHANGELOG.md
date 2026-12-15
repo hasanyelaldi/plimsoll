@@ -6,6 +6,14 @@ the report format and the rules.
 
 ## [Unreleased]
 
+### Analysis
+
+- An alternative may hold several edges (ADR 0022, #131, part 1). `Edge.alternatives` names the alternatives of the
+  edge's `choice` it belongs to (spec: `alternatives: [a, b]`, only with `choice`); PLM-A1 takes, per choice, the most
+  over its alternatives of the sum within each, and names the largest in its detail, e.g. `max over 3 alternatives of
+  requests of tp (cheapest)`. An edge without `alternatives` is an alternative of its own, so ADR 0012 choices and
+  every existing report are unchanged. PLM-C4 bounds tries per request the same way. No collector sets it yet.
+
 ### Collectors
 
 - `@LoadBalanced` RestTemplate and RestClient edges get Spring Cloud LoadBalancer's blocking retries (#130), checked
