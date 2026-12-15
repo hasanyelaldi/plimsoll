@@ -9,11 +9,11 @@ Limit: 10
 | Service | Amplification |
 | --- | --- |
 | api-gateway | ×1 |
-| customers-service | at least ×3 |
+| customers-service | at least ×2 |
 | genai-service | ×2 |
 | openai | at least ×22 |
 | vets-service | at least ×2 |
-| visits-service | at least ×3 |
+| visits-service | at least ×2 |
 
 ## Findings
 
@@ -27,9 +27,9 @@ Limit: 10
 | WARN | PLM-A4 | api-gateway→genai-service | zero backoff |
 | WARN | PLM-A4 | api-gateway→visits-service (/api/visit/**) | zero backoff |
 | WARN | PLM-A5 | api-gateway→genai-service→openai | retries on 2 edges of one path |
-| INFO | PLM-A1 | customers-service | at least ×3, limit 10; by failure class at customers-service: ×2 for status-409 or status-429 or status-4xx-other, ×3 for any other class; the real value may be higher |
-| INFO | PLM-A1 | vets-service | at least ×2 (genai-service ×2), limit 10; max over 2 alternatives of routes of api-gateway; the real value may be higher |
-| INFO | PLM-A1 | visits-service | at least ×3, limit 10; by failure class at visits-service: ×2 for status-409 or status-429 or status-4xx-other, ×3 for any other class; the real value may be higher |
+| INFO | PLM-A1 | customers-service | at least ×2, limit 10; max over 2 alternatives of requests of api-gateway; by failure class at customers-service: ×1 for status-409 or status-429 or status-4xx-other, ×2 for any other class; the real value may be higher |
+| INFO | PLM-A1 | vets-service | at least ×2 (genai-service ×2), limit 10; max over 2 alternatives of requests of api-gateway; the real value may be higher |
+| INFO | PLM-A1 | visits-service | at least ×2, limit 10; max over 2 alternatives of requests of api-gateway; by failure class at visits-service: ×1 for status-409 or status-429 or status-4xx-other, ×2 for any other class; the real value may be higher |
 | INFO | PLM-A2a | api-gateway→customers-service (/api/customer/**) | cannot evaluate: api-gateway deadline UNKNOWN |
 | INFO | PLM-A2a | api-gateway→genai-service | cannot evaluate: api-gateway deadline UNKNOWN |
 | INFO | PLM-A2a | api-gateway→visits-service (/api/visit/**) | cannot evaluate: api-gateway deadline UNKNOWN |
@@ -51,7 +51,7 @@ Limit: 10
 ### ERROR PLM-A1 openai
 
 - api-gateway→genai-service layer 1 (spring-cloud-gateway) totalAttempts = 2 [EXPLICIT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15): retries 1 + 1; spring-petclinic-api-gateway/src/main/resources/application.yml:17]
-- api-gateway→genai-service choice = routes of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/resources/application.yml:21: a request takes the first route whose predicates match (ADR 0012)]
+- api-gateway→genai-service choice = requests of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/resources/application.yml:21: a request takes the first route whose predicates match (ADR 0012), or one request handler of api-gateway (ADR 0022)]
 - genai-service→openai layer 1 (spring-ai) totalAttempts = 11 [LIBRARY_DEFAULT: max-attempts not set in spring.ai.retry; Spring AI 2.0.0-M1 (spring-petclinic-genai-service/pom.xml:142, spring-petclinic-genai-service/pom.xml:20 (spring-ai.version)); spring-ai 2.0.0-M1, 2.0.3 default (verified by oracle), https://github.com/spring-projects/spring-ai/blob/v2.0.0-M1/auto-configurations/common/spring-ai-autoconfigure-retry/src/main/java/org/springframework/ai/retry/autoconfigure/SpringAiRetryAutoConfiguration.java (max-attempts 10 + 1: it counts retries only)]
 - genai-service→openai fanout = UNKNOWN [UNKNOWN: model calls per request: one, plus one per tool round]
 - genai-service→openai layer 1 (spring-ai) retried = not-sent, reset, timeout, status-500, status-502, status-503, status-504, status-5xx-other [LIBRARY_DEFAULT: Spring AI retries TransientAiException and ResourceAccessException; classes: spring-ai 2.0.0-M1, 2.0.3 default (verified by oracle), https://github.com/spring-projects/spring-ai/blob/v2.0.0-M1/auto-configurations/common/spring-ai-autoconfigure-retry/src/main/java/org/springframework/ai/retry/autoconfigure/SpringAiRetryAutoConfiguration.java; spring-ai spring-web 7.0 default (verified by source), https://github.com/spring-projects/spring-framework/blob/v7.0.1/spring-web/src/main/java/org/springframework/web/client/DefaultRestClient.java]
@@ -98,7 +98,7 @@ Limit: 10
 ### INFO PLM-A1 customers-service
 
 - api-gateway→customers-service (/api/customer/**) layer 1 (spring-cloud-gateway) totalAttempts = 2 [EXPLICIT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15): retries 1 + 1; spring-petclinic-api-gateway/src/main/resources/application.yml:17]
-- api-gateway→customers-service (/api/customer/**) choice = routes of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/resources/application.yml:21: a request takes the first route whose predicates match (ADR 0012)]
+- api-gateway→customers-service (/api/customer/**) choice = requests of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/resources/application.yml:21: a request takes the first route whose predicates match (ADR 0012), or one request handler of api-gateway (ADR 0022)]
 - api-gateway→customers-service (GET /owners/{ownerId}) layer 1 (http-client) totalAttempts = 1 [LIBRARY_DEFAULT: @LoadBalanced WebClient (@LoadBalanced WebClient.Builder bean at spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/ApiGatewayApplication.java:60, injected at parameter webClientBuilder at spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/application/CustomersServiceClient.java:31): LoadBalancer retry off; spring.cloud.loadbalancer.retry.enabled not set; spring-cloud-loadbalancer 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-commons/blob/v5.0.3/spring-cloud-commons/src/main/java/org/springframework/cloud/client/loadbalancer/reactive/ReactorLoadBalancerClientAutoConfiguration.java]
 - api-gateway→customers-service (GET /owners/{ownerId}) fanout = UNKNOWN [UNKNOWN: found in code at spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/application/CustomersServiceClient.java:36; no edges-hint.yaml entry gives its fanout (ADR 0009)]
 - api-gateway→customers-service (GET /owners/{ownerId}) choice = requests of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/application/CustomersServiceClient.java:36: reached from request handlers of api-gateway (ADR 0022)]
@@ -109,9 +109,9 @@ Limit: 10
 ### INFO PLM-A1 vets-service
 
 - api-gateway→vets-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15) repeats only POST (spring-petclinic-api-gateway/src/main/resources/application.yml:19 (methods)); route vets-service serves vets-service GET /vets at spring-petclinic-vets-service/src/main/java/org/springframework/samples/petclinic/vets/web/VetResource.java:44]
-- api-gateway→vets-service choice = routes of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/resources/application.yml:21: a request takes the first route whose predicates match (ADR 0012)]
+- api-gateway→vets-service choice = requests of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/resources/application.yml:21: a request takes the first route whose predicates match (ADR 0012), or one request handler of api-gateway (ADR 0022)]
 - api-gateway→genai-service layer 1 (spring-cloud-gateway) totalAttempts = 2 [EXPLICIT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15): retries 1 + 1; spring-petclinic-api-gateway/src/main/resources/application.yml:17]
-- api-gateway→genai-service choice = routes of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/resources/application.yml:21: a request takes the first route whose predicates match (ADR 0012)]
+- api-gateway→genai-service choice = requests of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/resources/application.yml:21: a request takes the first route whose predicates match (ADR 0012), or one request handler of api-gateway (ADR 0022)]
 - genai-service→vets-service layer 1 (http-client) totalAttempts = 1 [LIBRARY_DEFAULT: @LoadBalanced WebClient (@LoadBalanced WebClient.Builder bean at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIBeanConfiguration.java:26, injected at parameter webClientBuilder at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java:44): LoadBalancer retry off; spring.cloud.loadbalancer.retry.enabled not set; spring-cloud-loadbalancer 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-commons/blob/v5.0.3/spring-cloud-commons/src/main/java/org/springframework/cloud/client/loadbalancer/reactive/ReactorLoadBalancerClientAutoConfiguration.java]
 - genai-service→vets-service fanout = UNKNOWN [UNKNOWN: found in code at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java:68; no edges-hint.yaml entry gives its fanout (ADR 0009)]
 - **depends-on-unknown: genai-service→vets-service fanout**
@@ -119,7 +119,7 @@ Limit: 10
 ### INFO PLM-A1 visits-service
 
 - api-gateway→visits-service (/api/visit/**) layer 1 (spring-cloud-gateway) totalAttempts = 2 [EXPLICIT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15): retries 1 + 1; spring-petclinic-api-gateway/src/main/resources/application.yml:17]
-- api-gateway→visits-service (/api/visit/**) choice = routes of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/resources/application.yml:21: a request takes the first route whose predicates match (ADR 0012)]
+- api-gateway→visits-service (/api/visit/**) choice = requests of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/resources/application.yml:21: a request takes the first route whose predicates match (ADR 0012), or one request handler of api-gateway (ADR 0022)]
 - api-gateway→visits-service (GET /pets/visits) layer 1 (resilience4j) totalAttempts = 1 [EXPLICIT: Spring Cloud CircuitBreaker 'getOwnerDetails' (spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/boundary/web/ApiGatewayController.java:60) wraps visitsServiceClient.getVisitsForPets(owner.getPetIds()), which runs it once (SpringCloudCircuitBreakerOracleTest)]
 - api-gateway→visits-service (GET /pets/visits) layer 2 (http-client) totalAttempts = 1 [LIBRARY_DEFAULT: @LoadBalanced WebClient (@LoadBalanced WebClient.Builder bean at spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/ApiGatewayApplication.java:60, injected at parameter webClientBuilder at spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/application/VisitsServiceClient.java:38): LoadBalancer retry off; spring.cloud.loadbalancer.retry.enabled not set; spring-cloud-loadbalancer 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-commons/blob/v5.0.3/spring-cloud-commons/src/main/java/org/springframework/cloud/client/loadbalancer/reactive/ReactorLoadBalancerClientAutoConfiguration.java]
 - api-gateway→visits-service (GET /pets/visits) fanout = UNKNOWN [UNKNOWN: found in code at spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/application/VisitsServiceClient.java:44; no edges-hint.yaml entry gives its fanout (ADR 0009)]

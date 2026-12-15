@@ -22,7 +22,9 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -193,6 +195,24 @@ class ProjectCollectorTest {
                     assertThat(e.searched()).containsExactly("resilience4j", "http-client", "istio");
                     assertThat(e.found()).containsExactly("http-client", "istio");
                 });
+    }
+
+    /** ADR 0022, #58: a gateway's routes and its own request handlers are alternatives of one choice. */
+    @Test
+    void gatewayRoutesAndItsHandlersAreAlternativesOfOneChoice() throws IOException {
+        petclinic();
+        copy("projects/petclinic-gateway-clients", "api-gateway");
+        ProjectCollector.Result r = ProjectCollector.collect(dir);
+
+        List<Edge> fromGateway = r.graph().edges().stream().filter(e -> e.from().equals("api-gateway")).toList();
+        assertThat(fromGateway).allSatisfy(e -> assertThat(e.choice().value()).isEqualTo("requests of api-gateway"));
+        // the routes are alternatives of their own, the controller's calls one alternative of its handler
+        assertThat(fromGateway).filteredOn(e -> e.alternatives() == null).extracting(Edge::to)
+                .contains("customers-service", "visits-service", "vets-service");
+        assertThat(fromGateway).filteredOn(e -> e.alternatives() != null).extracting(Edge::to, e -> e.alternatives().value())
+                .containsExactlyInAnyOrder(
+                        tuple("customers-service", Set.of("ApiGatewayController#getOwnerDetails")),
+                        tuple("visits-service", Set.of("ApiGatewayController#getOwnerDetails")));
     }
 
     @Test

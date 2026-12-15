@@ -27,10 +27,10 @@ After #19: **4 error, 4 warn, 18 info**: genai-service's OpenAI starter becomes 
 | Service | Amplification |
 | --- | --- |
 | api-gateway | ×1 |
-| customers-service | at least ×3 |
+| customers-service | at least ×2 |
 | genai-service | ×2 |
 | vets-service | at least ×2 |
-| visits-service | at least ×3 |
+| visits-service | at least ×2 |
 | openai (external) | at least ×22 |
 
 "At least": the edges found in code have no fanout (ADR 0009: fanout comes only from a hint), so A1 counts them as 1 and reports INFO with `depends-on-unknown` instead of a plain number.
@@ -43,8 +43,8 @@ After #19: **4 error, 4 warn, 18 info**: genai-service's OpenAI starter becomes 
 | ERROR | A3 | api-gateway→visits-service | non-idempotent call retried, 2 tries (on reset) |
 | WARN | A4 | api-gateway→customers-service, genai-service, visits-service | zero backoff |
 | WARN | A5 | api-gateway→genai-service→openai | retries on 2 edges of one path |
-| INFO | A1 | customers-service, visits-service | at least ×3 (fanout of a code edge `UNKNOWN`); by failure class ×2 for a 4xx status, ×3 for any other class |
-| INFO | A1 | vets-service | at least ×2 (genai-service ×2); max over 2 alternatives of routes of api-gateway |
+| INFO | A1 | customers-service, visits-service | at least ×2 (fanout of a code edge `UNKNOWN`); max over 2 alternatives of requests of api-gateway; by failure class ×1 for a 4xx status, ×2 for any other class |
+| INFO | A1 | vets-service | at least ×2 (genai-service ×2); max over 2 alternatives of requests of api-gateway |
 | INFO | A2a | the three retried route edges | cannot evaluate (gateway deadline `UNKNOWN`) |
 | INFO | A2a | genai-service→openai | cannot evaluate (genai-service deadline and the provider call's per-try timeout `UNKNOWN`) |
 | INFO | A2b | the seven edges between services | cannot evaluate (callee deadline `UNKNOWN`); none on genai-service→openai, an external callee without a deadline (ADR 0019) |
@@ -135,7 +135,7 @@ Not gaps: Spring Cloud LoadBalancer retries stay off (`spring.cloud.loadbalancer
 
 | Value | Why it is higher than the real per-request bound | Follow-up |
 | --- | --- | --- |
-| customers-service, visits-service at least ×3 | Since #48 the gateway routes are alternatives (ADR 0012), but the composite `GET /api/gateway/owners/{id}` path (×1) comes from the gateway's own controller, not a route, and is still added to the route (×2, POST retried). Each request takes one of them, so the real bound is ×2. | #58 (`later`) |
+| customers-service, visits-service at least ×2 | Was ×3 until #58: the composite `GET /api/gateway/owners/{id}` path (×1) comes from the gateway's own controller, not a route, and was added to the route (×2, POST retried). Since ADR 0022 the controller's handler `ApiGatewayController#getOwnerDetails` is one alternative of `requests of api-gateway` next to the routes, so A1 takes the max, ×2, which is the real bound. | fixed (#58, ADR 0022) |
 | vets-service at least ×2 | Was ×3 before #48 (vets route ×1 plus genai route ×2 summed); now the max of the two routes. genai-service→vets-service runs once at startup (`@EventListener` on `ApplicationStartedEvent`), not per request; without it vets-service is ×1. | #54 (`later`) |
 
 Both are upper bounds that stay safe (never lower than the real value); no false positive at WARN or ERROR follows from them, since A1 stays below the limit of 10 on those services. The ERROR on `openai` does not depend on them: it takes genai-service's ×2 from its gateway route alone.
@@ -166,9 +166,9 @@ java -jar plimsoll-cli/target/plimsoll.jar analyze --format=MARKDOWN spring-petc
 
 | Service | A1 | Observed |
 | --- | --- | --- |
-| customers-service | at least ×3 | up to ×2; up to 2 tries per request on api-gateway→customers-service |
+| customers-service | at least ×2 | up to ×2; up to 2 tries per request on api-gateway→customers-service |
 | vets-service | at least ×2 | up to ×1 |
-| visits-service | at least ×3 | up to ×1; up to 1 try per request on api-gateway→visits-service |
+| visits-service | at least ×2 | up to ×1; up to 1 try per request on api-gateway→visits-service |
 
 The two code edges into customers- and visits-service have no fanout (ADR 0009), so A1 also names their tries per request. The trace confirms the fanout of 1 that A1 assumed for `GET /api/gateway/owners/{id}`: one call to customers-service, then one to visits-service for all pets. Three graph edges have no call: api-gateway→genai-service and genai-service→openai (genai-service not running), genai-service→vets-service (a startup call, #54).
 

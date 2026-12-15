@@ -8,7 +8,7 @@ import java.util.Set;
  * A call from one service to another. {@code layers} are listed outermost first.
  *
  * @param fanout how many times one request to {@code from} calls {@code to} on this operation; at least 1 when known
- * @param choice the routing decision this edge is one alternative of, e.g. {@code routes of api-gateway}, with the
+ * @param choice the routing decision this edge is one alternative of, e.g. {@code requests of api-gateway}, with the
  *               evidence for it; null when the edge is not an alternative. Edges from one service with the same
  *               choice are mutually exclusive: one request to {@code from} takes at most one of them (ADR 0012).
  * @param alternatives the alternatives of {@code choice} this edge belongs to, e.g. request handlers, with the
