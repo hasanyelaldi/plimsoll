@@ -71,6 +71,13 @@ import java.util.stream.Stream;
  *
  * Types are matched by simple name ({@code WebClient.Builder}, {@code RestTemplate}); nothing is resolved across
  * files except the module's {@code @Bean} methods.
+ *
+ * <p>Each request lists the <b>request handlers</b> it may run under (ADR 0022): the module's methods annotated
+ * {@code @RequestMapping}, {@code @GetMapping}, ... from which its enclosing method can be reached through calls in
+ * the module. A call is matched by method name and number of arguments, whatever the receiver, which may find more
+ * handlers than really run it, never fewer. A mapping on an interface method without a body is served by the
+ * methods of that name and arity; methods of a {@code @FeignClient} interface are clients, not handlers. A search that goes deeper than {@value #MAX_DEPTH} calls reaches every
+ * method.
  */
 public final class ClientCallScanner {
 
@@ -87,11 +94,21 @@ public final class ClientCallScanner {
      * @param uri             the URI argument as written
      * @param resilience4j    Resilience4j annotations on the enclosing method or class, with {@code file:line}
      * @param evidence        {@code file:line} of the request
+     * @param handlers        the request handlers that may reach it, {@code Class#method} to the {@code file:line} of
+     *                        its mapping annotation, sorted; empty when no handler reaches it (ADR 0022)
      */
     public record ClientCall(String qualifiedMethod, String client, Val<Boolean> loadBalanced, Val<String> method,
-            Val<String> host, String path, String uri, List<String> resilience4j, String evidence) {
+            Val<String> host, String path, String uri, List<String> resilience4j, String evidence,
+            Map<String, String> handlers) {
         public ClientCall {
             resilience4j = List.copyOf(resilience4j);
+            handlers = java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(handlers));
+        }
+
+        /** A request no handler reaches. */
+        public ClientCall(String qualifiedMethod, String client, Val<Boolean> loadBalanced, Val<String> method,
+                Val<String> host, String path, String uri, List<String> resilience4j, String evidence) {
+            this(qualifiedMethod, client, loadBalanced, method, host, path, uri, resilience4j, evidence, Map.of());
         }
 
         /** {@code GET /owners/{ownerId}}, or the path alone when the method is not known. */
@@ -136,7 +153,20 @@ public final class ClientCallScanner {
     /** A literal piece of a URI, or a hole written as {@code {name}} / {@code {?}}. */
     private record Part(String text, boolean literal) {}
 
+    private static final String MAPPING = "org.springframework.web.bind.annotation.";
+    private static final Set<String> MAPPINGS = Set.of("RequestMapping", "GetMapping", "PostMapping", "PutMapping",
+            "DeleteMapping", "PatchMapping");
+
     private final List<Bean> beans = new ArrayList<>();
+    /** Methods of the module by {@code name/arity}. */
+    private final Map<String, List<MethodDeclaration>> methods = new HashMap<>();
+    /** Request handlers in source order: name and {@code file:line} of the mapping annotation. */
+    private final Map<MethodDeclaration, String[]> handlerNames = new java.util.IdentityHashMap<>();
+    private final List<MethodDeclaration> handlerOrder = new ArrayList<>();
+    /** The handlers that reach each method, filled after every unit is read. */
+    private final Map<CallableDeclaration<?>, Map<String, String>> reachedBy = new java.util.IdentityHashMap<>();
+    /** Handlers whose search went past {@link #MAX_DEPTH}: they reach every method. */
+    private final Map<String, String> everywhere = new java.util.TreeMap<>();
     private Unit unit;
 
     private ClientCallScanner() {}
@@ -177,7 +207,9 @@ public final class ClientCallScanner {
         for (Unit u : units) {
             s.unit = u;
             s.collectBeans();
+            s.collectMethods();
         }
+        s.reach();
         List<ClientCall> calls = new ArrayList<>();
         for (Unit u : units) {
             s.unit = u;
@@ -201,6 +233,69 @@ public final class ClientCallScanner {
                         unit.file() + ":" + line(m.getName())));
             }
         }
+    }
+
+    // ---- request handlers (ADR 0022) ---------------------------------------
+
+    private void collectMethods() {
+        for (MethodDeclaration m : unit.cu().findAll(MethodDeclaration.class)) {
+            methods.computeIfAbsent(m.getNameAsString() + "/" + m.getParameters().size(), k -> new ArrayList<>())
+                    .add(m);
+            Optional<TypeDeclaration> declaring = m.findAncestor(TypeDeclaration.class);
+            boolean feign = declaring.isPresent() && ((TypeDeclaration<?>) declaring.get()).getAnnotations().stream()
+                    .anyMatch(x -> simpleName(x.getNameAsString()).equals("FeignClient"));
+            for (AnnotationExpr a : feign ? new NodeList<AnnotationExpr>() : m.getAnnotations()) {
+                String simple = simpleName(a.getNameAsString());
+                if (MAPPINGS.contains(simple) && hasAnnotation(NodeList.nodeList(a), MAPPING + simple)) {
+                    String owner = m.findAncestor(TypeDeclaration.class).map(t -> t.getNameAsString()).orElse("?");
+                    handlerNames.put(m, new String[] {owner + "#" + m.getNameAsString(),
+                            unit.file() + ":" + line(a)});
+                    handlerOrder.add(m);
+                    break;
+                }
+            }
+        }
+    }
+
+    /** From each handler, every method its calls may reach, matched by name and number of arguments. */
+    private void reach() {
+        for (MethodDeclaration h : handlerOrder) {
+            String[] name = handlerNames.get(h);
+            Map<CallableDeclaration<?>, Boolean> seen = new java.util.IdentityHashMap<>();
+            seen.put(h, true);
+            // A mapping on an interface method without a body is served by its implementations.
+            List<MethodDeclaration> frontier = h.getBody().isPresent() ? List.of(h)
+                    : methods.getOrDefault(h.getNameAsString() + "/" + h.getParameters().size(), List.of());
+            frontier.forEach(m -> seen.put(m, true));
+            int depth = 0;
+            while (!frontier.isEmpty()) {
+                if (depth++ == MAX_DEPTH) {
+                    everywhere.put(name[0], name[1]);
+                    break;
+                }
+                List<MethodDeclaration> next = new ArrayList<>();
+                for (MethodDeclaration m : frontier) {
+                    for (MethodCallExpr call : m.findAll(MethodCallExpr.class)) {
+                        for (MethodDeclaration target : methods.getOrDefault(
+                                call.getNameAsString() + "/" + call.getArguments().size(), List.of())) {
+                            if (seen.put(target, true) == null) {
+                                next.add(target);
+                            }
+                        }
+                    }
+                }
+                frontier = next;
+            }
+            for (CallableDeclaration<?> m : seen.keySet()) {
+                reachedBy.computeIfAbsent(m, k -> new java.util.TreeMap<>()).put(name[0], name[1]);
+            }
+        }
+    }
+
+    private Map<String, String> handlers(CallableDeclaration<?> callable) {
+        Map<String, String> out = new java.util.TreeMap<>(reachedBy.getOrDefault(callable, Map.of()));
+        out.putAll(everywhere);
+        return out;
     }
 
     // ---- requests --------------------------------------------------------
@@ -288,7 +383,7 @@ public final class ClientCallScanner {
             path = path(rest);
         }
         return new ClientCall(typeName + "#" + methodName, client, loadBalanced(trace), method, host, path,
-                uriArg.toString(), resilience4j(callable, type), evidence);
+                uriArg.toString(), resilience4j(callable, type), evidence, handlers(callable));
     }
 
     // ---- clients ---------------------------------------------------------

@@ -315,4 +315,115 @@ class ClientCallScannerTest {
                 }
                 """)).extracting(ClientCall::client).containsExactly("RestTemplate");
     }
+
+    // ---- request handlers (ADR 0022) ---------------------------------------
+
+    private static final String WEB = """
+            package p;
+            import org.springframework.web.bind.annotation.*;
+            import org.springframework.web.client.RestTemplate;
+            """;
+
+    private static Map<String, Map<String, String>> handlersByUri(String... files) {
+        Map<String, Map<String, String>> out = new LinkedHashMap<>();
+        for (ClientCall c : scan(files)) {
+            out.put(c.uri(), c.handlers());
+        }
+        return out;
+    }
+
+    @Test
+    void aRequestListsTheHandlersThatReachItThroughCallsInTheModule() {
+        var h = handlersByUri(WEB + """
+                @RestController
+                class Plans {
+                    private final Service service;
+                    Plans(Service service) { this.service = service; }
+                    @GetMapping("/cheapest")
+                    Object cheapest(String q) { return service.cheapest(q); }
+                    @PostMapping("/quickest")
+                    Object quickest(String q) { return service.quickest(q); }
+                    @GetMapping("/both")
+                    Object both(String q) { service.cheapest(q); return service.quickest(q); }
+                }
+                """, WEB + """
+                interface Service { Object cheapest(String q); Object quickest(String q); }
+                """, WEB + """
+                class ServiceImpl implements Service {
+                    private final RestTemplate restTemplate;
+                    ServiceImpl(RestTemplate restTemplate) { this.restTemplate = restTemplate; }
+                    public Object cheapest(String q) { return plan("http://route-plan/cheapest"); }
+                    public Object quickest(String q) { return restTemplate.getForObject("http://route-plan/quickest", Object.class); }
+                    private Object plan(String url) { return restTemplate.postForObject(url, null, Object.class); }
+                    void startup() { restTemplate.getForObject("http://route-plan/warm", Object.class); }
+                }
+                """);
+        assertThat(h.get("url")).isEqualTo(Map.of("Plans#cheapest", "C0.java:8", "Plans#both", "C0.java:12"));
+        assertThat(h.get("\"http://route-plan/quickest\"")).isEqualTo(
+                Map.of("Plans#quickest", "C0.java:10", "Plans#both", "C0.java:12"));
+        assertThat(h.get("\"http://route-plan/warm\"")).isEmpty();
+    }
+
+    @Test
+    void anInterfaceMappingIsServedByItsImplementationAndFeignMethodsAreNotHandlers() {
+        var h = handlersByUri(WEB + """
+                interface Api {
+                    @RequestMapping("/a")
+                    Object a();
+                }
+                """, WEB + """
+                @org.springframework.cloud.openfeign.FeignClient("other")
+                interface Other {
+                    @GetMapping("/b")
+                    Object b();
+                }
+                """, WEB + """
+                class Impl implements Api {
+                    private final RestTemplate restTemplate;
+                    Impl(RestTemplate restTemplate) { this.restTemplate = restTemplate; }
+                    public Object a() { return restTemplate.getForObject("http://x/a", Object.class); }
+                    public Object b() { return restTemplate.getForObject("http://x/b", Object.class); }
+                }
+                """);
+        assertThat(h.get("\"http://x/a\"")).isEqualTo(Map.of("Api#a", "C0.java:5"));
+        assertThat(h.get("\"http://x/b\"")).isEmpty();
+    }
+
+    @Test
+    void callsAreMatchedByNameAndArityWhateverTheReceiverAndTooDeepReachesEverything() {
+        StringBuilder chain = new StringBuilder(WEB + """
+                class Deep {
+                    private final RestTemplate restTemplate;
+                    Deep(RestTemplate restTemplate) { this.restTemplate = restTemplate; }
+                    @GetMapping("/deep") Object deep() { return m1(); }
+                """);
+        for (int i = 1; i <= 9; i++) {
+            chain.append("    Object m").append(i).append("() { return m").append(i + 1).append("(); }\n");
+        }
+        chain.append("""
+                    Object m10() { return restTemplate.getForObject("http://x/far", Object.class); }
+                    Object alone() { return restTemplate.getForObject("http://x/alone", Object.class); }
+                }
+                """);
+        var deep = handlersByUri(chain.toString());
+        assertThat(deep.get("\"http://x/far\"")).isEqualTo(Map.of("Deep#deep", "C0.java:7"));
+        assertThat(deep.get("\"http://x/alone\"")).isEqualTo(Map.of("Deep#deep", "C0.java:7"));
+
+        var byName = handlersByUri(WEB + """
+                class A {
+                    private final Helper helper;
+                    A(Helper helper) { this.helper = helper; }
+                    @GetMapping("/a") Object a() { return helper.load(1); }
+                }
+                """, WEB + """
+                class B {
+                    private final RestTemplate restTemplate;
+                    B(RestTemplate restTemplate) { this.restTemplate = restTemplate; }
+                    Object load(int id) { return restTemplate.getForObject("http://x/one", Object.class); }
+                    Object load(int id, int other) { return restTemplate.getForObject("http://x/two", Object.class); }
+                }
+                """);
+        assertThat(byName.get("\"http://x/one\"")).isEqualTo(Map.of("A#a", "C0.java:7"));
+        assertThat(byName.get("\"http://x/two\"")).isEmpty();
+    }
 }
