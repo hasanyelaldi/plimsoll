@@ -88,7 +88,7 @@ Checked against the TrainTicket sources and manifests at the pinned commit.
 | A1 `ERROR` | 21 | e.g. `ts-config-service` at least ×3105 (`ts-seat-service` ×1035), `ts-auth-service` at least ×216 |
 | A5 `WARN` | 224 | paths with retries on 2 or more edges: the Istio default on every hop |
 | A3 `INFO` | 87 | POST edges retried 3 times by the Istio default, only when the request was not sent (34 before) |
-| A2a / A2b `INFO` | 295 / 167 | cannot evaluate: no deadline, and the RestTemplate layer's timeouts are `UNKNOWN` |
+| A2a / A2b `INFO` | 295 / 167 | cannot evaluate: no deadline, and the RestTemplate layer's timeouts are `UNKNOWN`. Since #136 the evidence says why: every bean is a bare `builder.build()` with no timeout, so the request factory decides; on Spring Boot 2.3 that is Apache HttpClient when it is on the classpath (Nacos brings it transitively), which the poms do not show |
 
 **Hand check.**
 

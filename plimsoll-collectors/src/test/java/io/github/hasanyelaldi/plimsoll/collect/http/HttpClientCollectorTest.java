@@ -334,6 +334,49 @@ class HttpClientCollectorTest {
         assertThat(without.totalAttempts().evidence()).contains("no spring-retry");
     }
 
+    private static ClientCall template(ClientCallScanner.Construction built) {
+        ClientCall c = call("GET", "vets-service", "RestTemplate", LB);
+        return new ClientCall(c.qualifiedMethod(), c.client(), c.loadBalanced(), c.method(), c.host(), c.path(),
+                c.uri(), c.resilience4j(), c.evidence(), c.handlers(), built);
+    }
+
+    @Test
+    void aRestTemplateTimeoutComesFromHowItsBeanIsBuilt() { // #136
+        Layer plain = layer(blocking("server.port: 8080", RETRY, template(new ClientCallScanner.Construction(
+                ClientCallScanner.Construction.Kind.NEW, null, null, "new RestTemplate() at App.java:20"))), 0);
+        assertThat(plain.retry().perTryTimeout().value()).isEqualTo(Durations.UNLIMITED);
+        assertThat(plain.retry().perTryTimeout().source()).isEqualTo(Source.LIBRARY_DEFAULT);
+        assertThat(plain.retry().perTryTimeout().evidence()).contains("new RestTemplate() at App.java:20",
+                "HttpURLConnection without connect or read timeout", "verified by oracle");
+        assertThat(plain.overallTimeout().value()).isEqualTo(Durations.UNLIMITED);
+
+        Layer timed = layer(blocking("server.port: 8080", RETRY, template(new ClientCallScanner.Construction(
+                ClientCallScanner.Construction.Kind.BUILDER, Duration.ofMillis(500), Duration.ofSeconds(2),
+                "builder.connectTimeout(...).readTimeout(...).build() at App.java:21"))), 0);
+        assertThat(timed.retry().perTryTimeout()).isEqualTo(Val.explicit(Duration.ofMillis(2500),
+                "@LoadBalanced RestTemplate (@LoadBalanced bean at Config.java:3): connect timeout 500 ms + read "
+                        + "timeout 2 s given to the RestTemplateBuilder at builder.connectTimeout(...).readTimeout(...)"
+                        + ".build() at App.java:21; a try with no response is given up after both "
+                        + "(RestTemplateTimeoutOracleTest)"));
+        // two tries (GET, spring-retry): the per-try timeout does not bound both
+        assertThat(timed.retry().totalAttempts().value()).isEqualTo(2);
+        assertThat(timed.overallTimeout().isKnown()).isFalse();
+
+        Layer readOnly = layer(blocking("server.port: 8080", RETRY, template(new ClientCallScanner.Construction(
+                ClientCallScanner.Construction.Kind.BUILDER, null, Duration.ofSeconds(2),
+                "builder.readTimeout(...).build() at App.java:22"))), 0);
+        assertThat(readOnly.retry().perTryTimeout().isKnown()).isFalse();
+        assertThat(readOnly.retry().perTryTimeout().evidence()).contains("sets no connect timeout",
+                "the request factory the classpath picks");
+
+        Layer bare = layer(blocking("server.port: 8080", RETRY, template(new ClientCallScanner.Construction(
+                ClientCallScanner.Construction.Kind.BUILDER, null, null, "builder.build() at App.java:23"))), 0);
+        assertThat(bare.retry().perTryTimeout().evidence()).contains("sets no connect or read timeout");
+
+        Layer unknown = layer(blocking("server.port: 8080", RETRY, call("GET", "vets-service", "RestTemplate", LB)), 0);
+        assertThat(unknown.retry().perTryTimeout().evidence()).contains("how the RestTemplate is built is not known");
+    }
+
     @Test
     void requestsThatAreNotLoadBalancedServiceCallsAreNotes() {
         HttpClientCollector.Discovered d = discover(null,

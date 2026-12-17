@@ -27,6 +27,13 @@ the report format and the rules.
 
 ### Collectors
 
+- A `@LoadBalanced` RestTemplate's per-try timeout comes from how its `@Bean` builds it (#136), checked by the new
+  `RestTemplateTimeoutOracleTest` against spring-web 7.0.9 and Spring Boot 4.1.1: `new RestTemplate()` has no connect
+  or read timeout (`unlimited`, `kb/defaults/spring-web.yaml`); a `RestTemplateBuilder` given literal connect and read
+  timeouts (`connectTimeout` / `setConnectTimeout`, `readTimeout` / `setReadTimeout` with `Duration.ofMillis` /
+  `ofSeconds` / `ofMinutes`) gives up a try after both. Anything else (a bare builder, `requestFactory(...)`,
+  customizers, a `RestTemplateCustomizer` bean) stays `UNKNOWN`, now with the reason. With LoadBalancer retries, a
+  finite per-try timeout no longer stands for the layer's overall timeout. TrainTicket's figures do not change.
 - `@LoadBalanced` RestTemplate and RestClient edges get Spring Cloud LoadBalancer's blocking retries (#130), checked
   by the new `BlockingLoadBalancerRetryOracleTest` against spring-cloud-commons 5.0.3 and spring-retry 2.0.13
   (`kb/defaults/spring-cloud-loadbalancer-blocking.yaml`). Unlike the WebClient filter, the blocking path retries only
@@ -47,6 +54,11 @@ the report format and the rules.
   when its code starts a Spring Boot application (`@SpringBootApplication` or `SpringApplication.run`, #50). Shared
   libraries and tools are listed in Notes instead of becoming services: in TrainTicket, `ts-common` and two modules
   under `old-docs` (41 service modules instead of 44).
+
+### Fixed
+
+- The alternatives of an edge (ADR 0022) are kept sorted, so reports no longer list them in a different order from
+  one run to the next.
 
 ## [0.4.0] - 2026-12-12
 

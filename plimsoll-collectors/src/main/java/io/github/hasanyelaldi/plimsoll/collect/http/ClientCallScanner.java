@@ -37,6 +37,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -96,13 +97,23 @@ public final class ClientCallScanner {
      * @param evidence        {@code file:line} of the request
      * @param handlers        the request handlers that may reach it, {@code Class#method} to the {@code file:line} of
      *                        its mapping annotation, sorted; empty when no handler reaches it (ADR 0022)
+     * @param built           how the injected {@code RestTemplate} bean is built (#136); null when the client is not
+     *                        an injected RestTemplate bean of the module
      */
     public record ClientCall(String qualifiedMethod, String client, Val<Boolean> loadBalanced, Val<String> method,
             Val<String> host, String path, String uri, List<String> resilience4j, String evidence,
-            Map<String, String> handlers) {
+            Map<String, String> handlers, Construction built) {
         public ClientCall {
             resilience4j = List.copyOf(resilience4j);
             handlers = java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(handlers));
+        }
+
+        /** A request whose client's construction is not known. */
+        public ClientCall(String qualifiedMethod, String client, Val<Boolean> loadBalanced, Val<String> method,
+                Val<String> host, String path, String uri, List<String> resilience4j, String evidence,
+                Map<String, String> handlers) {
+            this(qualifiedMethod, client, loadBalanced, method, host, path, uri, resilience4j, evidence, handlers,
+                    null);
         }
 
         /** A request no handler reaches. */
@@ -138,8 +149,32 @@ public final class ClientCallScanner {
 
     private record Unit(CompilationUnit cu, String file) {}
 
-    /** A {@code @Bean} method returning a client type. */
-    private record Bean(String type, boolean loadBalanced, String evidence) {}
+    /**
+     * How a {@code RestTemplate} bean is built (#136). The scanner only records what the code says; which timeouts
+     * that gives is the collector's call.
+     *
+     * @param kind     {@code NEW}: {@code new RestTemplate()}; {@code BUILDER}: a {@code RestTemplateBuilder} chain
+     *                 ending in {@code build()}; {@code OTHER}: anything else
+     * @param connect  a literal connect timeout given to the builder, null if none
+     * @param read     a literal read timeout given to the builder, null if none
+     * @param evidence what was found, with {@code file:line}
+     */
+    public record Construction(Kind kind, Duration connect, Duration read, String evidence) {
+        /** See {@link Construction}. */
+        public enum Kind { NEW, BUILDER, OTHER }
+
+        static Construction other(String evidence) {
+            return new Construction(Kind.OTHER, null, null, evidence);
+        }
+    }
+
+    /** A {@code @Bean} method returning a client type; {@code built} only for a RestTemplate. */
+    private record Bean(String type, boolean loadBalanced, String evidence, Construction built) {}
+
+    /** Builder calls that set or change the request factory, so its timeouts are not the ones written. */
+    private static final Set<String> FACTORY_CALLS = Set.of("requestFactory", "requestFactoryBuilder",
+            "detectRequestFactory", "requestFactorySettings", "clientSettings", "customizers",
+            "additionalCustomizers");
 
     private enum Origin { LOCAL, INJECTED, UNTRACED }
 
@@ -158,6 +193,8 @@ public final class ClientCallScanner {
             "DeleteMapping", "PatchMapping");
 
     private final List<Bean> beans = new ArrayList<>();
+    /** {@code file:line} of each {@code RestTemplateCustomizer} bean of the module. */
+    private final List<String> customizers = new ArrayList<>();
     /** Methods of the module by {@code name/arity}. */
     private final Map<String, List<MethodDeclaration>> methods = new HashMap<>();
     /** Request handlers in source order: name and {@code file:line} of the mapping annotation. */
@@ -227,12 +264,116 @@ public final class ClientCallScanner {
             if (!hasAnnotation(m.getAnnotations(), "org.springframework.context.annotation.Bean")) {
                 continue;
             }
+            String at = unit.file() + ":" + line(m.getName());
+            if (simpleName(m.getType().asString()).equals("RestTemplateCustomizer")) {
+                customizers.add(at);
+            }
             String type = canonical(m.getType());
             if (type != null) {
-                beans.add(new Bean(type, hasAnnotation(m.getAnnotations(), LOAD_BALANCED),
-                        unit.file() + ":" + line(m.getName())));
+                beans.add(new Bean(type, hasAnnotation(m.getAnnotations(), LOAD_BALANCED), at,
+                        type.equals("RestTemplate") ? construction(m, at) : null));
             }
         }
+    }
+
+    /** #136: what the body of a RestTemplate {@code @Bean} method returns. */
+    private Construction construction(MethodDeclaration m, String at) {
+        List<ReturnStmt> returns = m.findAll(ReturnStmt.class);
+        if (returns.size() != 1 || returns.get(0).getExpression().isEmpty()) {
+            return Construction.other("@Bean " + m.getNameAsString() + " at " + at + " is not a single return");
+        }
+        Expression e = returns.get(0).getExpression().get();
+        String where = unit.file() + ":" + line(e);
+        if (e instanceof ObjectCreationExpr o && simpleName(o.getType().getNameAsString()).equals("RestTemplate")) {
+            return o.getArguments().isEmpty()
+                    ? new Construction(Construction.Kind.NEW, null, null, "new RestTemplate() at " + where)
+                    : Construction.other(o + " at " + where + " is given its own request factory");
+        }
+        if (!(e instanceof MethodCallExpr build) || !build.getNameAsString().equals("build")
+                || !build.getArguments().isEmpty()) {
+            return Construction.other(e + " at " + where + " is not new RestTemplate() or a builder's build()");
+        }
+        Duration connect = null;
+        Duration read = null;
+        Expression scope = build.getScope().orElse(null);
+        while (scope instanceof MethodCallExpr call) {
+            String name = call.getNameAsString();
+            if (FACTORY_CALLS.contains(name)) {
+                return Construction.other(e + " at " + where + ": " + name + "(...) sets or customizes the request "
+                        + "factory");
+            }
+            boolean isConnect = name.equals("connectTimeout") || name.equals("setConnectTimeout");
+            boolean isRead = name.equals("readTimeout") || name.equals("setReadTimeout");
+            if (isConnect || isRead) {
+                Duration d = call.getArguments().size() == 1 ? duration(call.getArgument(0)) : null;
+                if (d == null) {
+                    return Construction.other(e + " at " + where + ": " + call + " is not a literal Duration");
+                }
+                // the call nearest build() wins, as it is the last one applied
+                if (isConnect && connect == null) {
+                    connect = d;
+                }
+                if (isRead && read == null) {
+                    read = d;
+                }
+            }
+            scope = call.getScope().orElse(null);
+        }
+        boolean fromBuilder = scope instanceof ObjectCreationExpr o
+                && simpleName(o.getType().getNameAsString()).equals("RestTemplateBuilder") && o.getArguments().isEmpty()
+                || scope instanceof NameExpr n && m.getParameters().stream().anyMatch(p ->
+                        p.getNameAsString().equals(n.getNameAsString())
+                                && simpleName(p.getType().asString()).equals("RestTemplateBuilder"));
+        return fromBuilder
+                ? new Construction(Construction.Kind.BUILDER, connect, read, e + " at " + where)
+                : Construction.other(e + " at " + where + " is not built from a RestTemplateBuilder");
+    }
+
+    /** {@code Duration.ofMillis(n)}, {@code ofSeconds(n)} or {@code ofMinutes(n)} with a literal {@code n}. */
+    private static Duration duration(Expression e) {
+        if (!(e instanceof MethodCallExpr m) || m.getArguments().size() != 1 || m.getScope().isEmpty()
+                || !simpleName(m.getScope().get().toString()).equals("Duration")
+                || !(m.getArgument(0) instanceof com.github.javaparser.ast.expr.LiteralStringValueExpr n)
+                || !(n instanceof com.github.javaparser.ast.expr.IntegerLiteralExpr
+                        || n instanceof com.github.javaparser.ast.expr.LongLiteralExpr)) {
+            return null;
+        }
+        long v;
+        try {
+            v = Long.parseLong(n.getValue().replace("_", "").replaceAll("[lL]$", ""));
+        } catch (NumberFormatException x) {
+            return null;
+        }
+        return switch (m.getNameAsString()) {
+            case "ofMillis" -> Duration.ofMillis(v);
+            case "ofSeconds" -> Duration.ofSeconds(v);
+            case "ofMinutes" -> Duration.ofMinutes(v);
+            default -> null;
+        };
+    }
+
+    /** #136: how the RestTemplate bean a call is injected with is built; null when it is not such a bean. */
+    private Construction built(Trace t) {
+        if (t.origin() != Origin.INJECTED || !"RestTemplate".equals(t.type())) {
+            return null;
+        }
+        List<Bean> lb = beans.stream().filter(b -> b.type().equals("RestTemplate") && b.loadBalanced()).toList();
+        if (lb.isEmpty()) {
+            return null;
+        }
+        // beans built the same way give the same timeouts, wherever they are
+        long ways = lb.stream().map(b -> java.util.Arrays.asList(b.built().kind(), b.built().connect(),
+                b.built().read())).distinct().count();
+        if (ways > 1) {
+            return Construction.other("the module has " + lb.size() + " @LoadBalanced RestTemplate beans ("
+                    + String.join(", ", lb.stream().map(Bean::evidence).toList()) + "), built differently");
+        }
+        Construction c = lb.get(0).built();
+        if (c.kind() == Construction.Kind.BUILDER && !customizers.isEmpty()) {
+            return Construction.other(c.evidence() + "; RestTemplateCustomizer beans at "
+                    + String.join(", ", customizers) + " may change its request factory");
+        }
+        return c;
     }
 
     // ---- request handlers (ADR 0022) ---------------------------------------
@@ -383,7 +524,7 @@ public final class ClientCallScanner {
             path = path(rest);
         }
         return new ClientCall(typeName + "#" + methodName, client, loadBalanced(trace), method, host, path,
-                uriArg.toString(), resilience4j(callable, type), evidence, handlers(callable));
+                uriArg.toString(), resilience4j(callable, type), evidence, handlers(callable), built(trace));
     }
 
     // ---- clients ---------------------------------------------------------

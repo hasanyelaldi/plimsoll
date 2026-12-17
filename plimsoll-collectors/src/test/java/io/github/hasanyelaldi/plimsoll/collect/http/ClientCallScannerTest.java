@@ -6,6 +6,7 @@ import io.github.hasanyelaldi.plimsoll.collect.http.ClientCallScanner.ClientCall
 import io.github.hasanyelaldi.plimsoll.model.Source;
 import io.github.hasanyelaldi.plimsoll.model.Val;
 import java.util.LinkedHashMap;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -179,6 +180,83 @@ class ClientCallScannerTest {
         assertThat(calls).extracting(ClientCall::operation)
                 .containsExactly("GET /vets", "DELETE /visits/{id}", "POST /owners");
         assertThat(calls).allSatisfy(c -> assertThat(c.loadBalanced().value()).isTrue());
+    }
+
+    @Test
+    void aRestTemplateCallRecordsHowItsLoadBalancedBeanIsBuilt() { // #136
+        assertThat(only(HEADER + USES_TEMPLATE).built()).isEqualTo(new ClientCallScanner.Construction(
+                ClientCallScanner.Construction.Kind.NEW, null, null, "new RestTemplate() at Config.java:16"));
+
+        assertThat(built("""
+                return builder.connectTimeout(Duration.ofMillis(500)).rootUri("x")
+                        .readTimeout(java.time.Duration.ofSeconds(2)).build();""")).satisfies(c -> {
+            assertThat(c.kind()).isEqualTo(ClientCallScanner.Construction.Kind.BUILDER);
+            assertThat(c.connect()).isEqualTo(Duration.ofMillis(500));
+            assertThat(c.read()).isEqualTo(Duration.ofSeconds(2));
+            assertThat(c.evidence()).endsWith(" at App.java:7");
+        });
+        assertThat(built("return builder.build();").kind()).isEqualTo(ClientCallScanner.Construction.Kind.BUILDER);
+        assertThat(built("return builder.build();").read()).isNull();
+        assertThat(built("return new RestTemplateBuilder().setReadTimeout(Duration.ofSeconds(1)).build();").read())
+                .isEqualTo(Duration.ofSeconds(1));
+
+        assertThat(built("return builder.readTimeout(Duration.ofSeconds(timeout)).build();").evidence())
+                .endsWith("builder.readTimeout(Duration.ofSeconds(timeout)) is not a literal Duration");
+        assertThat(built("return builder.requestFactory(F.class).readTimeout(Duration.ofSeconds(1)).build();")
+                .evidence()).endsWith("requestFactory(...) sets or customizes the request factory");
+        assertThat(built("return new RestTemplate(factory);").evidence())
+                .endsWith("is given its own request factory");
+        assertThat(built("RestTemplate t = builder.build(); t.setErrorHandler(null); return t;").evidence())
+                .endsWith("is not new RestTemplate() or a builder's build()");
+        assertThat(built("if (x) { return new RestTemplate(); } return builder.build();").evidence())
+                .endsWith("is not a single return");
+
+        // a RestTemplateCustomizer bean may change the request factory
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("App.java", app("return builder.readTimeout(Duration.ofSeconds(1)).build();"));
+        sources.put("Custom.java", """
+                package p;
+                class Custom {
+                    @org.springframework.context.annotation.Bean
+                    org.springframework.boot.web.client.RestTemplateCustomizer customizer() { return t -> { }; }
+                }
+                """);
+        sources.put("C0.java", HEADER + USES_TEMPLATE);
+        ClientCallScanner.Construction c = ClientCallScanner.parse(sources).get(0).built();
+        assertThat(c.kind()).isEqualTo(ClientCallScanner.Construction.Kind.OTHER);
+        assertThat(c.evidence()).endsWith("RestTemplateCustomizer beans at Custom.java:4 may change its request "
+                + "factory");
+    }
+
+    private static final String USES_TEMPLATE = """
+            class T {
+                @org.springframework.beans.factory.annotation.Autowired
+                RestTemplate restTemplate;
+                void call() {
+                    restTemplate.getForObject("http://vets-service/vets", Object.class);
+                }
+            }
+            """;
+
+    private static String app(String body) {
+        return """
+                package p;
+                import java.time.Duration;
+                import org.springframework.web.client.RestTemplate;
+                class App {
+                    @org.springframework.context.annotation.Bean @org.springframework.cloud.client.loadbalancer.LoadBalanced
+                    RestTemplate restTemplate(org.springframework.boot.restclient.RestTemplateBuilder builder) {
+                        %s
+                    }
+                }
+                """.formatted(body);
+    }
+
+    private static ClientCallScanner.Construction built(String body) {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("App.java", app(body));
+        sources.put("C0.java", HEADER + USES_TEMPLATE);
+        return ClientCallScanner.parse(sources).get(0).built();
     }
 
     @Test
