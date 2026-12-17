@@ -368,7 +368,7 @@ public final class HttpClientCollector {
         String client = "@LoadBalanced " + call.client() + " (" + call.loadBalanced().evidence() + ")";
         String where = call.qualifiedMethod();
         String to = call.host().value();
-        Val<Duration> timeout = Val.unknown(client + ": the request factory's timeouts are not read");
+        Val<Duration> timeout = blockingTimeout(call, client);
         if (props.names("spring", "cloud", "loadbalancer", "clients").contains(to)) {
             notes.add(to + ": spring.cloud.loadbalancer.clients." + to
                     + ".* found; per-client LoadBalancer properties are not modelled yet, retries of "
@@ -431,8 +431,14 @@ public final class HttpClientCollector {
         Val<Duration> maxBackoff = none.isKnown() ? new Val<>(Duration.ZERO, none.source(), why) : Val.unknown(why);
         Val<Boolean> jitter = none.isKnown() ? new Val<>(false, none.source(), why) : Val.unknown(why);
         Val<Set<String>> retryOn = retryOn(BLOCKING_KB, where);
+        // a finite per-try timeout bounds one try, not all of them
+        Val<Duration> overall = timeout.isKnown() && !Durations.isUnlimited(timeout.value())
+                && !(attempts.isKnown() && attempts.value() == 1)
+                ? Val.unknown(client + ": the per-try timeout bounds each try; nothing bounds all of them together "
+                        + "that was read")
+                : timeout;
         return new Layer(KIND, new RetryPolicy(attempts, timeout, initial, multiplier, maxBackoff, jitter, retryOn),
-                timeout, conditions(BLOCKING_KB, retryOn));
+                overall, conditions(BLOCKING_KB, retryOn));
     }
 
     /** Exceptions are retried for every method; status codes for GET only, unless retry-on-all-operations. */
@@ -485,6 +491,39 @@ public final class HttpClientCollector {
             evidence.add("no retryable status codes; " + none.get().evidence());
         }
         return new Val<>(Set.copyOf(on), source, String.join("; ", evidence));
+    }
+
+    /**
+     * #136: the per-try timeout of a {@code @LoadBalanced} RestTemplate, from how its bean is built.
+     * {@code new RestTemplate()} has no timeout (ADR 0011); a {@code RestTemplateBuilder} given a literal connect and
+     * read timeout gives up a try that gets no response after both, whichever request factory it picks
+     * ({@code RestTemplateTimeoutOracleTest}). Without both, the factory the classpath picks, the
+     * {@code spring.http.client} properties and customizers decide: UNKNOWN.
+     */
+    private Val<Duration> blockingTimeout(ClientCallScanner.ClientCall call, String client) {
+        ClientCallScanner.Construction built = call.built();
+        if (!"RestTemplate".equals(call.client())) {
+            return Val.unknown(client + ": the request factory's timeouts are not read");
+        }
+        if (built == null) {
+            return Val.unknown(client + ": how the RestTemplate is built is not known, so its timeouts are not");
+        }
+        return switch (built.kind()) {
+            case NEW -> kb.defaultOr(WEB_KB, "resttemplate.new.timeout",
+                    t -> Durations.parseTimeout(t).orElseThrow(() -> new IllegalStateException("kb timeout " + t)),
+                    client + ": " + built.evidence() + " uses HttpURLConnection without connect or read timeout");
+            case BUILDER -> built.connect() != null && built.read() != null
+                    ? Val.explicit(built.connect().plus(built.read()), client + ": connect timeout "
+                            + Durations.format(built.connect()) + " + read timeout " + Durations.format(built.read())
+                            + " given to the RestTemplateBuilder at " + built.evidence() + "; a try with no response "
+                            + "is given up after both (RestTemplateTimeoutOracleTest)")
+                    : Val.unknown(client + ": " + built.evidence() + " sets "
+                            + (built.connect() == null && built.read() == null ? "no connect or read timeout"
+                                    : built.connect() == null ? "no connect timeout" : "no read timeout")
+                            + "; the request factory the classpath picks, spring.http.client properties and "
+                            + "customizers decide, not read");
+            case OTHER -> Val.unknown(client + ": " + built.evidence() + "; its timeouts are not read");
+        };
     }
 
     /** None (ADR 0011): {@code WebClient.builder()} with Reactor Netty sets no response timeout. */

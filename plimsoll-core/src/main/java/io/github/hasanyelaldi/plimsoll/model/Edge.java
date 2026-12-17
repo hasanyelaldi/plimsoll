@@ -1,8 +1,10 @@
 package io.github.hasanyelaldi.plimsoll.model;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * A call from one service to another. {@code layers} are listed outermost first.
@@ -41,6 +43,9 @@ public record Edge(String from, String to, String operation, Val<Boolean> idempo
             if (!alternatives.isKnown() || alternatives.value().isEmpty()) {
                 throw new IllegalArgumentException("alternatives are null or a known, non-empty set");
             }
+            // sorted, so that reports and the order of alternatives never depend on a set's hash order
+            alternatives = new Val<>(Collections.unmodifiableSortedSet(new TreeSet<>(alternatives.value())),
+                    alternatives.source(), alternatives.evidence());
         }
         Objects.requireNonNull(fanout, "fanout");
         if (fanout.isKnown() && fanout.value() < 1) {

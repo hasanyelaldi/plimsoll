@@ -25,3 +25,14 @@
   unit: duration
   source: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/http/client/ReactorClientHttpRequestFactory.java
   verified_by: oracle
+
+# #136: new RestTemplate() uses SimpleClientHttpRequestFactory (JDK HttpURLConnection), which sets neither a connect
+# nor a read timeout, so a try waits for ever (ADR 0011). JVM-wide sun.net.client.default*Timeout properties are not read.
+# verified_by: oracle -> plimsoll-collectors/src/test/java/io/github/hasanyelaldi/plimsoll/collect/oracle/RestTemplateTimeoutOracleTest.java
+- library: spring-web
+  versions: "7.0.9"
+  parameter: resttemplate.new.timeout
+  value: unlimited
+  unit: duration
+  source: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/http/client/SimpleClientHttpRequestFactory.java
+  verified_by: oracle
