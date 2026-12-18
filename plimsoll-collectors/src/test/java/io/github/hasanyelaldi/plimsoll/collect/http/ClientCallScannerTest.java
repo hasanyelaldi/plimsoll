@@ -290,6 +290,81 @@ class ClientCallScannerTest {
     }
 
     @Test
+    void aUrlChosenInBranchesGivesOneRequestPerValue() { // #137, TrainTicket RebookServiceImpl
+        List<ClientCall> calls = scan(HEADER + """
+                import org.springframework.http.HttpMethod;
+                class Rebook {
+                    private final RestTemplate restTemplate;
+                    Rebook(RestTemplate restTemplate) { this.restTemplate = restTemplate; }
+                    private String getServiceUrl(String serviceName) { return "http://" + serviceName; }
+                    void trip(String tripId) {
+                        String requestUrl = "";
+                        if (tripId.startsWith("G")) {
+                            requestUrl = getServiceUrl("ts-travel-service") + "/api/v1/travelservice/trip_detail";
+                        } else {
+                            requestUrl = getServiceUrl("ts-travel2-service") + "/api/v1/travel2service/trip_detail";
+                        }
+                        restTemplate.exchange(requestUrl, HttpMethod.POST, null, Object.class);
+                    }
+                }
+                """);
+        assertThat(calls).extracting(c -> c.host().value(), ClientCall::operation, ClientCall::branch,
+                ClientCall::evidence).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("ts-travel-service", "POST /api/v1/travelservice/trip_detail",
+                        "requestUrl at C0.java:13", "C0.java:17"),
+                org.assertj.core.groups.Tuple.tuple("ts-travel2-service", "POST /api/v1/travel2service/trip_detail",
+                        "requestUrl at C0.java:15", "C0.java:17"));
+        assertThat(calls.get(0).host().source()).isEqualTo(Source.EXPLICIT);
+        assertThat(calls.get(0).host().evidence()).startsWith("C0.java:17: requestUrl (requestUrl = getServiceUrl(")
+                .contains(" at C0.java:13;");
+    }
+
+    @Test
+    void aBranchingUrlStaysUnknownWhenOneValueHasNoHost() { // #137
+        List<ClientCall> calls = scan(HEADER + """
+                class T {
+                    private final RestTemplate restTemplate;
+                    T(RestTemplate restTemplate) { this.restTemplate = restTemplate; }
+                    void a(boolean b, String other) {
+                        String url = "http://a-service/x";
+                        if (b) { url = other; }
+                        restTemplate.getForObject(url, Object.class);
+                    }
+                    void c(boolean b) {
+                        String url = "http://c-service";
+                        if (b) { url += "/y"; }
+                        restTemplate.getForObject(url, Object.class);
+                    }
+                    void d(boolean b) {
+                        String base = "http://d-service";
+                        if (b) { base = "http://e-service"; }
+                        String url = "";
+                        if (b) { url = base + "/x"; } else { url = base + "/y"; }
+                        restTemplate.getForObject(url, Object.class);
+                    }
+                    void f() {
+                        String url = "http://f-service/x";
+                        restTemplate.getForObject(url, Object.class);
+                        String g = null;
+                        g = "http://g-service/x";
+                        restTemplate.getForObject(g, Object.class);
+                    }
+                }
+                """);
+        assertThat(calls).extracting(c -> c.host().isKnown() ? c.host().value() : "UNKNOWN", ClientCall::branch)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("UNKNOWN", null),
+                        org.assertj.core.groups.Tuple.tuple("UNKNOWN", null),
+                        org.assertj.core.groups.Tuple.tuple("UNKNOWN", null),
+                        org.assertj.core.groups.Tuple.tuple("f-service", null),
+                        org.assertj.core.groups.Tuple.tuple("g-service", "g at C0.java:29"));
+        assertThat(calls.get(0).host().evidence()).endsWith("url is assigned at url at C0.java:9, url at C0.java:10"
+                + " and the value at url at C0.java:10 has no host");
+        assertThat(calls.get(1).host().evidence()).endsWith("is a compound assignment (+=)");
+        assertThat(calls.get(2).host().evidence()).contains("depends on base, also assigned in several places");
+    }
+
+    @Test
     void onlyAOneReturnHelperOfTheClassIsFoldedAndOnlyOneLevel() { // #55
         List<ClientCall> calls = scan(HEADER + """
                 class T {
