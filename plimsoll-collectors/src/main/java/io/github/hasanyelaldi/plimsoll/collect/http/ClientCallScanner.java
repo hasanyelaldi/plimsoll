@@ -62,7 +62,9 @@ import java.util.stream.Stream;
  *   <li>Its <b>URI</b> is folded from string literals, {@code +}, {@code URI.create(...)}, local variables and
  *       fields initialised with them, and calls to a method of the same class whose body is a single
  *       {@code return}, with its parameters bound to the call's arguments (one level, #55). A field assigned elsewhere in its class still gives its initial value, and
- *       the evidence names each assignment. Anything else, such as a host looked up with {@code DiscoveryClient},
+ *       the evidence names each assignment. A local variable assigned in its method, such as a URL chosen in
+ *       {@code if}/{@code else} branches, gives one request per value (its initializer, unless {@code ""} or
+ *       {@code null}, and each assignment) when every value folds to a host; they are alternatives (#137). Anything else, such as a host looked up with {@code DiscoveryClient},
  *       leaves the host UNKNOWN.
  *   <li>Its <b>client</b> is traced back from the receiver: built in place ({@code WebClient.builder()},
  *       {@code new RestTemplate()}) or injected (a constructor parameter, or a field the class never assigns). An
@@ -99,13 +101,24 @@ public final class ClientCallScanner {
      *                        its mapping annotation, sorted; empty when no handler reaches it (ADR 0022)
      * @param built           how the injected {@code RestTemplate} bean is built (#136); null when the client is not
      *                        an injected RestTemplate bean of the module
+     * @param branch          when the URI comes from a local variable assigned in several places (#137), the value
+     *                        this request uses, e.g. {@code requestUrl at RebookServiceImpl.java:297}; the requests
+     *                        of one call site with different branches are alternatives. Null otherwise
      */
     public record ClientCall(String qualifiedMethod, String client, Val<Boolean> loadBalanced, Val<String> method,
             Val<String> host, String path, String uri, List<String> resilience4j, String evidence,
-            Map<String, String> handlers, Construction built) {
+            Map<String, String> handlers, Construction built, String branch) {
         public ClientCall {
             resilience4j = List.copyOf(resilience4j);
             handlers = java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(handlers));
+        }
+
+        /** A request whose URI does not branch. */
+        public ClientCall(String qualifiedMethod, String client, Val<Boolean> loadBalanced, Val<String> method,
+                Val<String> host, String path, String uri, List<String> resilience4j, String evidence,
+                Map<String, String> handlers, Construction built) {
+            this(qualifiedMethod, client, loadBalanced, method, host, path, uri, resilience4j, evidence, handlers,
+                    built, null);
         }
 
         /** A request whose client's construction is not known. */
@@ -191,6 +204,11 @@ public final class ClientCallScanner {
     private static final String MAPPING = "org.springframework.web.bind.annotation.";
     private static final Set<String> MAPPINGS = Set.of("RequestMapping", "GetMapping", "PostMapping", "PutMapping",
             "DeleteMapping", "PatchMapping");
+
+    /** While folding one URI (#137): the value to use for a branching local, when one is chosen; by identity. */
+    private Map<VariableDeclarator, Expression> chosen = Map.of();
+    /** While folding one URI (#137): the branching locals met with no value chosen, in the order met. */
+    private final List<VariableDeclarator> branched = new ArrayList<>();
 
     private final List<Bean> beans = new ArrayList<>();
     /** {@code file:line} of each {@code RestTemplateCustomizer} bean of the module. */
@@ -449,12 +467,12 @@ public final class ClientCallScanner {
                 continue;
             }
             fluentRequest(call, callable.get(), type.get()).or(() -> templateRequest(call, callable.get(), type.get()))
-                    .ifPresent(out::add);
+                    .ifPresent(out::addAll);
         }
     }
 
     /** {@code <receiver>.get().uri(...)} or {@code <receiver>.method(HttpMethod.X).uri(...)}; {@code call} is the {@code uri}. */
-    private Optional<ClientCall> fluentRequest(MethodCallExpr call, CallableDeclaration<?> callable,
+    private Optional<List<ClientCall>> fluentRequest(MethodCallExpr call, CallableDeclaration<?> callable,
             TypeDeclaration<?> type) {
         if (!call.getNameAsString().equals("uri") || call.getArguments().isEmpty()
                 || !(call.getScope().get() instanceof MethodCallExpr verb) || verb.getScope().isEmpty()) {
@@ -480,7 +498,7 @@ public final class ClientCallScanner {
     }
 
     /** {@code restTemplate.getForObject(url, ...)}, {@code restTemplate.exchange(url, HttpMethod.X, ...)}, ... */
-    private Optional<ClientCall> templateRequest(MethodCallExpr call, CallableDeclaration<?> callable,
+    private Optional<List<ClientCall>> templateRequest(MethodCallExpr call, CallableDeclaration<?> callable,
             TypeDeclaration<?> type) {
         String verb = TEMPLATE_METHODS.get(call.getNameAsString());
         if (verb == null || call.getArguments().isEmpty()) {
@@ -502,12 +520,66 @@ public final class ClientCallScanner {
         return Optional.of(request(callable, type, "RestTemplate", trace, method, call.getArgument(0), evidence));
     }
 
-    private ClientCall request(CallableDeclaration<?> callable, TypeDeclaration<?> type, String client, Trace trace,
-            Val<String> method, Expression uriArg, String evidence) {
+    /** One request, or one per value of the local its URI branches on (#137). */
+    private List<ClientCall> request(CallableDeclaration<?> callable, TypeDeclaration<?> type, String client,
+            Trace trace, Val<String> method, Expression uriArg, String evidence) {
         String typeName = type.getFullyQualifiedName().orElse(type.getNameAsString());
         String methodName = callable instanceof ConstructorDeclaration ? "<init>" : callable.getNameAsString();
+        String qualified = typeName + "#" + methodName;
+        Val<Boolean> loadBalanced = loadBalanced(trace);
+        List<String> resilience4j = resilience4j(callable, type);
+        Map<String, String> handlers = handlers(callable);
+        Construction built = built(trace);
 
+        chosen = Map.of();
+        branched.clear();
+        Target single = target(uriArg, callable, type, evidence, null);
+        if (branched.isEmpty()) {
+            return List.of(new ClientCall(qualified, client, loadBalanced, method, single.host(), single.path(),
+                    uriArg.toString(), resilience4j, evidence, handlers, built));
+        }
+        VariableDeclarator local = branched.get(0);
+        List<Expression> values = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        String why = branches(local, callable, values, labels);
+        List<ClientCall> out = new ArrayList<>();
+        for (int i = 0; why == null && i < values.size(); i++) {
+            chosen = new java.util.IdentityHashMap<>(Map.of());
+            chosen.put(local, values.get(i));
+            branched.clear();
+            Target t = target(uriArg, callable, type, evidence, local.getNameAsString() + " = " + values.get(i)
+                    + " at " + labels.get(i).substring(labels.get(i).indexOf(" at ") + 4));
+            if (!branched.isEmpty()) {
+                why = "the value at " + labels.get(i) + " depends on " + branched.get(0).getNameAsString()
+                        + ", also assigned in several places";
+            } else if (!t.host().isKnown()) {
+                why = "the value at " + labels.get(i) + " has no host";
+            } else {
+                out.add(new ClientCall(qualified, client, loadBalanced, method, t.host(), t.path(),
+                        uriArg.toString(), resilience4j, evidence, handlers, built, labels.get(i)));
+            }
+        }
+        chosen = Map.of();
+        branched.clear();
+        if (why != null) {
+            Val<String> host = Val.unknown(evidence + ": host not resolved from " + uriArg + "; "
+                    + local.getNameAsString() + " is assigned at " + String.join(", ", labels) + " and " + why);
+            return List.of(new ClientCall(qualified, client, loadBalanced, method, host, single.path(),
+                    uriArg.toString(), resilience4j, evidence, handlers, built));
+        }
+        return out;
+    }
+
+    /** A request's host and path. */
+    private record Target(Val<String> host, String path) {}
+
+    /** @param branch the value chosen for the local the URI branches on, for the evidence; null when none */
+    private Target target(Expression uriArg, CallableDeclaration<?> callable, TypeDeclaration<?> type,
+            String evidence, String branch) {
         List<String> caveats = new ArrayList<>();
+        if (branch != null) {
+            caveats.add(branch);
+        }
         List<Part> parts = fold(uriArg, callable, type, caveats, 0);
         StringBuilder leading = new StringBuilder();
         int literals = 0;
@@ -523,8 +595,36 @@ public final class ClientCallScanner {
             host = Val.explicit(m.group(1), where);
             path = path(rest);
         }
-        return new ClientCall(typeName + "#" + methodName, client, loadBalanced(trace), method, host, path,
-                uriArg.toString(), resilience4j(callable, type), evidence, handlers(callable), built(trace));
+        return new Target(host, path);
+    }
+
+    /**
+     * The values of a local assigned in its method (#137): its initializer, unless absent, {@code ""} or
+     * {@code null}, then each assignment in source order, with labels such as
+     * {@code requestUrl at RebookServiceImpl.java:297}.
+     *
+     * @return null when every value is a plain assignment, else why the values are not enumerated
+     */
+    private String branches(VariableDeclarator local, CallableDeclaration<?> callable, List<Expression> values,
+            List<String> labels) {
+        String name = local.getNameAsString();
+        String file = Path.of(unit.file()).getFileName().toString();
+        String why = null;
+        local.getInitializer().filter(init -> !init.isNullLiteralExpr()
+                        && !(init instanceof StringLiteralExpr s && s.asString().isEmpty()))
+                .ifPresent(init -> {
+                    values.add(init);
+                    labels.add(name + " at " + file + ":" + line(local.getName()));
+                });
+        for (AssignExpr a : localAssignments(name, callable)) {
+            labels.add(name + " at " + file + ":" + line(a));
+            values.add(a.getValue());
+            if (a.getOperator() != AssignExpr.Operator.ASSIGN) {
+                why = "the one at " + file + ":" + line(a) + " is a compound assignment (" + a.getOperator().asString()
+                        + ")";
+            }
+        }
+        return why;
     }
 
     // ---- clients ---------------------------------------------------------
@@ -687,6 +787,16 @@ public final class ClientCallScanner {
                 return bound.get(name.get());
             }
             Optional<VariableDeclarator> local = e instanceof NameExpr ? local(name.get(), callable) : Optional.empty();
+            if (local.isPresent() && !localAssignments(name.get(), callable).isEmpty()) {
+                Expression pick = chosen.get(local.get());
+                if (pick != null) {
+                    return fold(pick, callable, type, caveats, depth + 1, bound);
+                }
+                if (branched.stream().noneMatch(v -> v == local.get())) {
+                    branched.add(local.get());
+                }
+                return List.of(new Part("{" + name.get() + "}", false));
+            }
             if (local.isPresent() && local.get().getInitializer().isPresent()) {
                 return fold(local.get().getInitializer().get(), callable, type, caveats, depth + 1, bound);
             }
@@ -786,6 +896,13 @@ public final class ClientCallScanner {
                 .filter(v -> v.getNameAsString().equals(name))
                 .filter(v -> v.findAncestor(FieldDeclaration.class).isEmpty())
                 .findFirst();
+    }
+
+    /** Assignments {@code name = ...} (or {@code +=}, ...) to a local of {@code callable}, in source order. */
+    private static List<AssignExpr> localAssignments(String name, CallableDeclaration<?> callable) {
+        return callable.findAll(AssignExpr.class).stream()
+                .filter(a -> a.getTarget() instanceof NameExpr n && n.getNameAsString().equals(name))
+                .toList();
     }
 
     /** Assignments to the field {@code name} ({@code name = ...} or {@code this.name = ...}) anywhere in the type. */

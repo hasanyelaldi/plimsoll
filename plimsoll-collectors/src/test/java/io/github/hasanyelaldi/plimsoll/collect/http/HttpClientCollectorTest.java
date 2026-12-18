@@ -454,4 +454,80 @@ class HttpClientCollectorTest {
         assertThat(c.choice()).as("one request of the edge is reached by no handler").isNull();
         assertThat(c.alternatives()).isNull();
     }
+
+    // ---- URIs chosen in branches (#137) --------------------------------------
+
+    private static ClientCall branch(String host, String at, String branch, Map<String, String> handlers) {
+        return new ClientCall("p.C#m", "WebClient", LB, Val.explicit("GET", at),
+                Val.explicit(host, at + ": url"), "/x", "url", List.of(), at, handlers, null, branch);
+    }
+
+    @Test
+    void branchesOfOneRequestSplitTheHandlersThatReachIt() {
+        Map<String, String> a = Map.of("Ctl#a", "Ctl.java:5");
+        Map<String, String> ab = Map.of("Ctl#a", "Ctl.java:5", "Ctl#b", "Ctl.java:7");
+        HttpClientCollector.Discovered d = discover(null,
+                branch("customers-service", "C.java:3", "url at C.java:1", ab),
+                branch("vets-service", "C.java:3", "url at C.java:2", ab),
+                handled("POST", "/other", "C.java:6", a));
+        assertThat(d.edges()).extracting(Edge::to, e -> e.alternatives().value()).containsExactly(
+                org.assertj.core.api.Assertions.tuple("customers-service",
+                        Set.of("Ctl#a, url at C.java:1", "Ctl#b, url at C.java:1")),
+                org.assertj.core.api.Assertions.tuple("vets-service",
+                        Set.of("Ctl#a, url at C.java:2", "Ctl#b, url at C.java:2")),
+                org.assertj.core.api.Assertions.tuple("customers-service",
+                        Set.of("Ctl#a, url at C.java:1", "Ctl#a, url at C.java:2")));
+        assertThat(d.edges().get(0).choice().value()).isEqualTo("requests of api-gateway");
+        assertThat(d.edges().get(0).choice().evidence()).isEqualTo(
+                "C.java:3: reached from request handlers of api-gateway (ADR 0022)");
+        assertThat(d.edges().get(0).alternatives().evidence()).isEqualTo(
+                "Ctl#a (Ctl.java:5), Ctl#b (Ctl.java:7) may reach C.java:3; Ctl#a, Ctl#b split by the value each URI"
+                        + " chosen in branches takes (#137)");
+    }
+
+    @Test
+    void twoBranchingRequestsInOneHandlerGiveEveryCombination() {
+        Map<String, String> a = Map.of("Ctl#a", "Ctl.java:5");
+        HttpClientCollector.Discovered d = discover(null,
+                branch("customers-service", "C.java:3", "u at C.java:1", a),
+                branch("vets-service", "C.java:3", "u at C.java:2", a),
+                branch("customers-service", "C.java:9", "v at C.java:7", a),
+                branch("vets-service", "C.java:9", "v at C.java:8", a));
+        // Same host and path: the two requests to customers-service make one edge, in three of the four.
+        assertThat(d.edges()).extracting(Edge::to, e -> e.alternatives().value()).containsExactly(
+                org.assertj.core.api.Assertions.tuple("customers-service", Set.of(
+                        "Ctl#a, u at C.java:1, v at C.java:7", "Ctl#a, u at C.java:1, v at C.java:8",
+                        "Ctl#a, u at C.java:2, v at C.java:7")),
+                org.assertj.core.api.Assertions.tuple("vets-service", Set.of(
+                        "Ctl#a, u at C.java:1, v at C.java:8", "Ctl#a, u at C.java:2, v at C.java:7",
+                        "Ctl#a, u at C.java:2, v at C.java:8")));
+    }
+
+    @Test
+    void tooManyCombinationsAreSummedWithANote() {
+        Map<String, String> a = Map.of("Ctl#a", "Ctl.java:5");
+        List<ClientCall> calls = new java.util.ArrayList<>();
+        for (int r = 0; r < 5; r++) {     // 2^5 = 32 > 16
+            calls.add(branch("customers-service", "C.java:" + (10 + r), "u" + r + " at C.java:1", a));
+            calls.add(branch("vets-service", "C.java:" + (10 + r), "u" + r + " at C.java:2", a));
+        }
+        HttpClientCollector.Discovered d = discover(null, calls.toArray(ClientCall[]::new));
+        assertThat(d.edges()).allSatisfy(e -> assertThat(e.alternatives().value()).containsExactly("Ctl#a"));
+        assertThat(d.http().notes()).containsExactly("api-gateway: request handler Ctl#a reaches more than 16"
+                + " combinations of URIs chosen in branches (C.java:10, C.java:11, C.java:12, C.java:13, C.java:14);"
+                + " its branches are summed, not alternatives (#137)");
+    }
+
+    @Test
+    void branchesNoHandlerReachesAreAlternativesOfTheirOwn() {
+        HttpClientCollector.Discovered d = discover(null,
+                branch("customers-service", "C.java:3", "url at C.java:1", Map.of()),
+                branch("vets-service", "C.java:3", "url at C.java:2", Map.of()));
+        assertThat(d.edges()).allSatisfy(e -> {
+            assertThat(e.choice().value()).isEqualTo("branches at C.java:3");
+            assertThat(e.alternatives()).isNull();
+        });
+        assertThat(d.edges().get(0).choice().evidence()).isEqualTo(
+                "url at C.java:1: the request at C.java:3 takes one of the values its URI is assigned (#137)");
+    }
 }

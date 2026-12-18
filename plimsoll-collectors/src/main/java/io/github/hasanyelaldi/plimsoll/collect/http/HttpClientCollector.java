@@ -227,6 +227,7 @@ public final class HttpClientCollector {
                     ? c.loadBalancedWebClient(to, call.qualifiedMethod(), call.loadBalanced().evidence())
                     : c.loadBalancedBlocking(call, springRetry));
         }
+        Map<String, List<Map<String, String>>> split = split(service, calls, hinted, c.notes);
         List<Edge> edges = new ArrayList<>();
         accepted.forEach((key, same) -> {
             ClientCallScanner.ClientCall call = same.get(0);
@@ -235,36 +236,129 @@ public final class HttpClientCollector {
                     : Val.unknown(call.method().evidence());
             Val<Integer> fanout = Val.unknown("found in code at " + call.evidence()
                     + "; no edges-hint.yaml entry gives its fanout (ADR 0009)");
-            edges.add(handlers(service, same, new Edge(service, key.to(), call.operation(), idempotent, fanout,
-                    outer.apply(call))));
+            edges.add(handlers(service, same, split, new Edge(service, key.to(), call.operation(), idempotent,
+                    fanout, outer.apply(call))));
         });
         return new Discovered(edges, new Result(layers, c.notes));
+    }
+
+    /** The most alternatives one request handler is split into by branching URIs (#137); beyond it, none. */
+    static final int MAX_SPLIT = 16;
+
+    /**
+     * #137: the request handlers that reach a request whose URI branches, each with its alternatives: one per
+     * combination of the values of the branching requests it reaches, as request {@code file:line} to branch label.
+     * A handler that would get more than {@value #MAX_SPLIT} is not split, and the branches it reaches are summed.
+     */
+    private static Map<String, List<Map<String, String>>> split(String service,
+            List<ClientCallScanner.ClientCall> calls, Set<String> hinted, List<String> notes) {
+        Map<String, Map<String, Set<String>>> reached = new TreeMap<>();
+        Map<String, Set<String>> labels = new TreeMap<>();
+        for (ClientCallScanner.ClientCall call : calls) {
+            if (call.branch() != null && !hinted.contains(call.qualifiedMethod())) {
+                labels.computeIfAbsent(call.evidence(), k -> new TreeSet<>()).add(call.branch());
+                for (String h : call.handlers().keySet()) {
+                    reached.computeIfAbsent(h, k -> new TreeMap<>())
+                            .computeIfAbsent(call.evidence(), k -> new TreeSet<>()).add(call.branch());
+                }
+            }
+        }
+        Map<String, List<Map<String, String>>> out = new TreeMap<>();
+        reached.forEach((h, requests) -> {
+            List<Map<String, String>> combos = new ArrayList<>(List.of(new TreeMap<>()));
+            for (Map.Entry<String, Set<String>> r : requests.entrySet()) {
+                if (labels.get(r.getKey()).size() < 2) {
+                    continue;
+                }
+                if (combos.size() * r.getValue().size() > MAX_SPLIT) {
+                    notes.add(service + ": request handler " + h + " reaches more than " + MAX_SPLIT
+                            + " combinations of URIs chosen in branches (" + String.join(", ", requests.keySet())
+                            + "); its branches are summed, not alternatives (#137)");
+                    return;
+                }
+                List<Map<String, String>> next = new ArrayList<>();
+                for (Map<String, String> combo : combos) {
+                    for (String label : r.getValue()) {
+                        Map<String, String> more = new TreeMap<>(combo);
+                        more.put(r.getKey(), label);
+                        next.add(more);
+                    }
+                }
+                combos = next;
+            }
+            if (combos.size() > 1) {
+                out.put(h, combos);
+            }
+        });
+        return out;
+    }
+
+    /** {@code Handler#m, requestUrl at File.java:297}: one alternative of a split handler (#137). */
+    private static String alternative(String handler, Map<String, String> combo) {
+        return handler + ", " + String.join(", ", combo.values());
     }
 
     /**
      * ADR 0022: an edge every request of which a request handler reaches is an alternative of each such handler in
      * the choice {@code requests of <service>}; an edge with a request no handler reaches is made outside them and
-     * stays out of the choice.
+     * stays out of the choice. A handler split by branching URIs (#137) is replaced by those of its alternatives
+     * in which one of the edge's requests is made. An edge made only by branches of one request no handler reaches
+     * is an alternative of its own in the choice {@code branches at <file:line>}.
      *
-     * @param same the requests that make the edge, the first one first
+     * @param same  the requests that make the edge, the first one first
+     * @param split see {@link #split}
      */
-    private static Edge handlers(String service, List<ClientCallScanner.ClientCall> same, Edge edge) {
+    private static Edge handlers(String service, List<ClientCallScanner.ClientCall> same,
+            Map<String, List<Map<String, String>>> split, Edge edge) {
         Map<String, String> handlers = new TreeMap<>();
         for (ClientCallScanner.ClientCall call : same) {
             if (call.handlers().isEmpty()) {
-                return edge;
+                return branches(same, edge);
             }
             handlers.putAll(call.handlers());
         }
-        List<String> requests = same.stream().map(ClientCallScanner.ClientCall::evidence).toList();
+        List<String> requests = same.stream().map(ClientCallScanner.ClientCall::evidence).distinct().toList();
         Val<String> choice = Val.explicit("requests of " + service, String.join(", ", requests)
                 + ": reached from request handlers of " + service + " (ADR 0022)");
         List<String> where = new ArrayList<>();
         handlers.forEach((name, at) -> where.add(name + " (" + at + ")"));
-        Val<Set<String>> alternatives = Val.explicit(Set.copyOf(handlers.keySet()),
-                String.join(", ", where) + " may reach " + String.join(", ", requests));
+        Set<String> names = new TreeSet<>();
+        List<String> splits = new ArrayList<>();
+        for (String h : handlers.keySet()) {
+            if (!split.containsKey(h)) {
+                names.add(h);
+                continue;
+            }
+            splits.add(h);
+            for (Map<String, String> combo : split.get(h)) {
+                boolean made = same.stream().anyMatch(call -> call.handlers().containsKey(h)
+                        && (call.branch() == null || !combo.containsKey(call.evidence())
+                                || combo.get(call.evidence()).equals(call.branch())));
+                if (made) {
+                    names.add(alternative(h, combo));
+                }
+            }
+        }
+        String evidence = String.join(", ", where) + " may reach " + String.join(", ", requests);
+        if (!splits.isEmpty()) {
+            evidence += "; " + String.join(", ", splits) + " split by the value each URI chosen in branches takes"
+                    + " (#137)";
+        }
         return new Edge(edge.from(), edge.to(), edge.operation(), edge.idempotent(), edge.fanout(), edge.layers(),
-                choice, alternatives);
+                choice, Val.explicit(names, evidence));
+    }
+
+    /** #137: an edge made only by branches of one request no handler reaches is an alternative of its own. */
+    private static Edge branches(List<ClientCallScanner.ClientCall> same, Edge edge) {
+        String request = same.get(0).evidence();
+        if (same.stream().anyMatch(call -> call.branch() == null || !call.evidence().equals(request))) {
+            return edge;
+        }
+        List<String> values = same.stream().map(ClientCallScanner.ClientCall::branch).toList();
+        Val<String> choice = Val.explicit("branches at " + request, String.join(", ", values)
+                + ": the request at " + request + " takes one of the values its URI is assigned (#137)");
+        return new Edge(edge.from(), edge.to(), edge.operation(), edge.idempotent(), edge.fanout(), edge.layers(),
+                choice, null);
     }
 
     // ---- WebClient + Spring Cloud LoadBalancer ---------------------------

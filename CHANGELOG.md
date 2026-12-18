@@ -27,6 +27,13 @@ the report format and the rules.
 
 ### Collectors
 
+- A URI chosen in branches gives one edge per host (ADR 0023, #137). A local variable assigned in its method, such as
+  TrainTicket's `requestUrl = ""` set in an `if` and an `else`, has the values of its initializer (unless `""` or
+  `null`) and of each assignment; when every value folds to a host, the request gives one request per value. The
+  request handlers that reach it are split into one alternative per value (per combination, up to 16), so A1 counts
+  one branch at services both branches reach; a request no handler reaches gives the choice `branches at
+  <file:line>`. If one value does not fold, the request stays a note that names every assignment. The TrainTicket
+  report is not regenerated in this change.
 - A `@LoadBalanced` RestTemplate's per-try timeout comes from how its `@Bean` builds it (#136), checked by the new
   `RestTemplateTimeoutOracleTest` against spring-web 7.0.9 and Spring Boot 4.1.1: `new RestTemplate()` has no connect
   or read timeout (`unlimited`, `kb/defaults/spring-web.yaml`); a `RestTemplateBuilder` given literal connect and read
