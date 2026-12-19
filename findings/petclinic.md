@@ -136,7 +136,7 @@ Not gaps: Spring Cloud LoadBalancer retries stay off (`spring.cloud.loadbalancer
 | Value | Why it is higher than the real per-request bound | Follow-up |
 | --- | --- | --- |
 | customers-service, visits-service at least ×2 | Was ×3 until #58: the composite `GET /api/gateway/owners/{id}` path (×1) comes from the gateway's own controller, not a route, and was added to the route (×2, POST retried). Since ADR 0022 the controller's handler `ApiGatewayController#getOwnerDetails` is one alternative of `requests of api-gateway` next to the routes, so A1 takes the max, ×2, which is the real bound. | fixed (#58, ADR 0022) |
-| vets-service at least ×2 | Was ×3 before #48 (vets route ×1 plus genai route ×2 summed); now the max of the two routes. genai-service→vets-service runs once at startup (`@EventListener` on `ApplicationStartedEvent`), not per request; without it vets-service is ×1. | #54 (`later`) |
+| vets-service at least ×2 | Was ×3 before #48 (vets route ×1 plus genai route ×2 summed); now the max of the two routes. genai-service→vets-service runs once at startup (`@EventListener` on `ApplicationStartedEvent`), not per request; without it vets-service is ×1. Since #54 it is a note, not an edge; this report predates that change and is regenerated on the next petclinic run. | #54 (fixed, report not regenerated) |
 
 Both are upper bounds that stay safe (never lower than the real value); no false positive at WARN or ERROR follows from them, since A1 stays below the limit of 10 on those services. The ERROR on `openai` does not depend on them: it takes genai-service's ×2 from its gateway route alone.
 

@@ -530,4 +530,31 @@ class HttpClientCollectorTest {
         assertThat(d.edges().get(0).choice().evidence()).isEqualTo(
                 "url at C.java:1: the request at C.java:3 takes one of the values its URI is assigned (#137)");
     }
+
+    // ---- startup callbacks (#54) ---------------------------------------------
+
+    private static ClientCall started(String at, Map<String, String> handlers) {
+        return new ClientCall("p.S#load", "WebClient", LB, Val.explicit("GET", at),
+                Val.explicit("vets-service", at + ": uri"), "/vets", "uri()", List.of(), at, handlers, null, null,
+                Map.of("S#started", "S.java:5 (@EventListener on ApplicationStartedEvent)"));
+    }
+
+    @Test
+    void aRequestOnlyStartupCallbacksReachIsANoteNotAnEdge() {
+        HttpClientCollector.Discovered d = discover(null, started("S.java:9", Map.of()));
+        assertThat(d.edges()).isEmpty();
+        assertThat(d.http().notes()).containsExactly("S.java:9: p.S#load calls GET /vets through WebClient on "
+                + "vets-service only from startup callbacks (S#started at S.java:5 (@EventListener on "
+                + "ApplicationStartedEvent)), once per start and from no request handler; not an edge (#54)");
+    }
+
+    @Test
+    void aRequestAHandlerAlsoReachesStaysAnEdge() {
+        HttpClientCollector.Discovered d = discover(null, started("S.java:9", Map.of("Ctl#a", "Ctl.java:5")));
+        assertThat(d.edges()).singleElement().satisfies(e -> {
+            assertThat(e.to()).isEqualTo("vets-service");
+            assertThat(e.alternatives().value()).containsExactly("Ctl#a");
+        });
+        assertThat(d.http().notes()).isEmpty();
+    }
 }

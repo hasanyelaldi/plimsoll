@@ -173,11 +173,13 @@ class ProjectCollectorTest {
                 + "emptyVisitsForPets()), so a failure there is answered, not passed on; the analysis still counts "
                 + "it as passed on (fail-close)");
 
-        Edge vets = edge(r, "vets-service", "GET /vets");
-        assertThat(vets.from()).isEqualTo("genai-service");
-
-        assertThat(r.graph().edges()).filteredOn(e -> e.from().equals("genai-service")).extracting(Edge::to)
-                .containsExactly("vets-service");
+        // #54: genai-service calls vets-service once at startup, from no request handler
+        assertThat(r.graph().edges()).filteredOn(e -> e.from().equals("genai-service")).isEmpty();
+        assertThat(r.notes()).contains("genai-service: " + genai + "VectorStoreController.java:69: org.springframework"
+                + ".samples.petclinic.genai.VectorStoreController#loadVetDataToVectorStoreOnStartup calls GET /vets "
+                + "through WebClient on vets-service only from startup callbacks (VectorStoreController"
+                + "#loadVetDataToVectorStoreOnStartup at " + genai + "VectorStoreController.java:50 (@EventListener on "
+                + "ApplicationStartedEvent)), once per start and from no request handler; not an edge (#54)");
         assertThat(r.notes()).filteredOn(n -> n.contains("with a host computed at run time")).containsExactly(
                 "genai-service: " + genai + "AIDataProvider.java:45: org.springframework.samples.petclinic.genai."
                         + "AIDataProvider#getAllOwners calls GET {?}/owners through RestClient with a host computed "
@@ -190,11 +192,6 @@ class ProjectCollectorTest {
                         + "AIDataProvider#addOwnerToPetclinic calls POST {?}/owners through RestClient with a host "
                         + "computed at run time (getCustomerServiceUri() + \"/owners\"); not an edge");
 
-        assertThat(r.coverage().edges()).filteredOn(e -> "GET /vets".equals(e.operation())).singleElement()
-                .satisfies(e -> {
-                    assertThat(e.searched()).containsExactly("resilience4j", "http-client", "istio");
-                    assertThat(e.found()).containsExactly("http-client", "istio");
-                });
     }
 
     /** ADR 0022, #58: a gateway's routes and its own request handlers are alternatives of one choice. */

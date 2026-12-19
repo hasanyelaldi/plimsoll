@@ -79,8 +79,15 @@ import java.util.stream.Stream;
  * {@code @RequestMapping}, {@code @GetMapping}, ... from which its enclosing method can be reached through calls in
  * the module. A call is matched by method name and number of arguments, whatever the receiver, which may find more
  * handlers than really run it, never fewer. A mapping on an interface method without a body is served by the
- * methods of that name and arity; methods of a {@code @FeignClient} interface are clients, not handlers. A search that goes deeper than {@value #MAX_DEPTH} calls reaches every
- * method.
+ * methods of that name and arity; methods of a {@code @FeignClient} interface are clients, not handlers. A search
+ * that goes deeper than {@value #MAX_DEPTH} calls reaches every method.
+ *
+ * <p>Each request also lists the <b>startup callbacks</b> that reach it the same way (#54): an
+ * {@code @EventListener} or {@code ApplicationListener#onApplicationEvent} for an {@code Application*Event}, a
+ * {@code @PostConstruct} method, {@code ApplicationRunner} / {@code CommandLineRunner#run},
+ * {@code SmartInitializingSingleton#afterSingletonsInstantiated}, and a {@code @Bean} method returning an
+ * {@code ApplicationRunner} or {@code CommandLineRunner}. Past {@value #MAX_DEPTH} calls their search stops, so a
+ * request is marked only when a callback is known to reach it.
  */
 public final class ClientCallScanner {
 
@@ -104,13 +111,25 @@ public final class ClientCallScanner {
      * @param branch          when the URI comes from a local variable assigned in several places (#137), the value
      *                        this request uses, e.g. {@code requestUrl at RebookServiceImpl.java:297}; the requests
      *                        of one call site with different branches are alternatives. Null otherwise
+     * @param startup         the startup callbacks that reach it (#54), such as an {@code @EventListener} on an
+     *                        {@code Application*Event}, {@code Class#method} to the {@code file:line} of what makes
+     *                        it one, sorted; empty when none does
      */
     public record ClientCall(String qualifiedMethod, String client, Val<Boolean> loadBalanced, Val<String> method,
             Val<String> host, String path, String uri, List<String> resilience4j, String evidence,
-            Map<String, String> handlers, Construction built, String branch) {
+            Map<String, String> handlers, Construction built, String branch, Map<String, String> startup) {
         public ClientCall {
             resilience4j = List.copyOf(resilience4j);
             handlers = java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(handlers));
+            startup = java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(startup));
+        }
+
+        /** A request no startup callback reaches. */
+        public ClientCall(String qualifiedMethod, String client, Val<Boolean> loadBalanced, Val<String> method,
+                Val<String> host, String path, String uri, List<String> resilience4j, String evidence,
+                Map<String, String> handlers, Construction built, String branch) {
+            this(qualifiedMethod, client, loadBalanced, method, host, path, uri, resilience4j, evidence, handlers,
+                    built, branch, Map.of());
         }
 
         /** A request whose URI does not branch. */
@@ -220,6 +239,11 @@ public final class ClientCallScanner {
     private final List<MethodDeclaration> handlerOrder = new ArrayList<>();
     /** The handlers that reach each method, filled after every unit is read. */
     private final Map<CallableDeclaration<?>, Map<String, String>> reachedBy = new java.util.IdentityHashMap<>();
+    /** Startup callbacks in source order (#54): name and {@code file:line} of what makes each one. */
+    private final Map<MethodDeclaration, String[]> startupNames = new java.util.IdentityHashMap<>();
+    private final List<MethodDeclaration> startupOrder = new ArrayList<>();
+    /** The startup callbacks that reach each method (#54). */
+    private final Map<CallableDeclaration<?>, Map<String, String>> startedBy = new java.util.IdentityHashMap<>();
     /** Handlers whose search went past {@link #MAX_DEPTH}: they reach every method. */
     private final Map<String, String> everywhere = new java.util.TreeMap<>();
     private Unit unit;
@@ -400,6 +424,11 @@ public final class ClientCallScanner {
         for (MethodDeclaration m : unit.cu().findAll(MethodDeclaration.class)) {
             methods.computeIfAbsent(m.getNameAsString() + "/" + m.getParameters().size(), k -> new ArrayList<>())
                     .add(m);
+            startupTrigger(m).ifPresent(at -> {
+                String owner = m.findAncestor(TypeDeclaration.class).map(t -> t.getNameAsString()).orElse("?");
+                startupNames.put(m, new String[] {owner + "#" + m.getNameAsString(), at});
+                startupOrder.add(m);
+            });
             Optional<TypeDeclaration> declaring = m.findAncestor(TypeDeclaration.class);
             boolean feign = declaring.isPresent() && ((TypeDeclaration<?>) declaring.get()).getAnnotations().stream()
                     .anyMatch(x -> simpleName(x.getNameAsString()).equals("FeignClient"));
@@ -416,39 +445,123 @@ public final class ClientCallScanner {
         }
     }
 
-    /** From each handler, every method its calls may reach, matched by name and number of arguments. */
+    /** From each handler and startup callback, every method its calls may reach. */
     private void reach() {
         for (MethodDeclaration h : handlerOrder) {
             String[] name = handlerNames.get(h);
+            // A mapping on an interface method without a body is served by its implementations.
+            List<MethodDeclaration> from = h.getBody().isPresent() ? List.of(h)
+                    : methods.getOrDefault(h.getNameAsString() + "/" + h.getParameters().size(), List.of());
             Map<CallableDeclaration<?>, Boolean> seen = new java.util.IdentityHashMap<>();
             seen.put(h, true);
-            // A mapping on an interface method without a body is served by its implementations.
-            List<MethodDeclaration> frontier = h.getBody().isPresent() ? List.of(h)
-                    : methods.getOrDefault(h.getNameAsString() + "/" + h.getParameters().size(), List.of());
-            frontier.forEach(m -> seen.put(m, true));
-            int depth = 0;
-            while (!frontier.isEmpty()) {
-                if (depth++ == MAX_DEPTH) {
-                    everywhere.put(name[0], name[1]);
-                    break;
-                }
-                List<MethodDeclaration> next = new ArrayList<>();
-                for (MethodDeclaration m : frontier) {
-                    for (MethodCallExpr call : m.findAll(MethodCallExpr.class)) {
-                        for (MethodDeclaration target : methods.getOrDefault(
-                                call.getNameAsString() + "/" + call.getArguments().size(), List.of())) {
-                            if (seen.put(target, true) == null) {
-                                next.add(target);
-                            }
-                        }
-                    }
-                }
-                frontier = next;
+            if (!reachable(from, seen)) {
+                everywhere.put(name[0], name[1]);
             }
             for (CallableDeclaration<?> m : seen.keySet()) {
                 reachedBy.computeIfAbsent(m, k -> new java.util.TreeMap<>()).put(name[0], name[1]);
             }
         }
+        for (MethodDeclaration st : startupOrder) {
+            String[] name = startupNames.get(st);
+            Map<CallableDeclaration<?>, Boolean> seen = new java.util.IdentityHashMap<>();
+            reachable(List.of(st), seen);       // past the depth limit, only what was seen is marked
+            for (CallableDeclaration<?> m : seen.keySet()) {
+                startedBy.computeIfAbsent(m, k -> new java.util.TreeMap<>()).put(name[0], name[1]);
+            }
+        }
+    }
+
+    /**
+     * Adds to {@code seen} the methods reachable from {@code from} through calls matched by name and number of
+     * arguments.
+     *
+     * @return false when the search stopped at {@link #MAX_DEPTH}
+     */
+    private boolean reachable(List<MethodDeclaration> from, Map<CallableDeclaration<?>, Boolean> seen) {
+        List<MethodDeclaration> frontier = from;
+        frontier.forEach(m -> seen.put(m, true));
+        int depth = 0;
+        while (!frontier.isEmpty()) {
+            if (depth++ == MAX_DEPTH) {
+                return false;
+            }
+            List<MethodDeclaration> next = new ArrayList<>();
+            for (MethodDeclaration m : frontier) {
+                for (MethodCallExpr call : m.findAll(MethodCallExpr.class)) {
+                    for (MethodDeclaration target : methods.getOrDefault(
+                            call.getNameAsString() + "/" + call.getArguments().size(), List.of())) {
+                        if (seen.put(target, true) == null) {
+                            next.add(target);
+                        }
+                    }
+                }
+            }
+            frontier = next;
+        }
+        return true;
+    }
+
+    /** {@code file:line} of what makes {@code m} a startup callback (#54), with its kind, if it is one. */
+    private Optional<String> startupTrigger(MethodDeclaration m) {
+        for (AnnotationExpr a : m.getAnnotations()) {
+            String simple = simpleName(a.getNameAsString());
+            if (simple.equals("PostConstruct")) {
+                return Optional.of(unit.file() + ":" + line(a) + " (@PostConstruct)");
+            }
+            if (simple.equals("EventListener")) {
+                List<String> events = new ArrayList<>();
+                a.findAll(com.github.javaparser.ast.expr.ClassExpr.class)
+                        .forEach(c -> events.add(simpleName(c.getType().asString())));
+                if (events.isEmpty() && m.getParameters().size() == 1) {
+                    events.add(simpleName(m.getParameter(0).getType().asString()));
+                }
+                if (!events.isEmpty() && events.stream().allMatch(ClientCallScanner::applicationEvent)) {
+                    return Optional.of(unit.file() + ":" + line(a) + " (@EventListener on "
+                            + String.join(", ", events) + ")");
+                }
+            }
+            if (simple.equals("Bean") && Set.of("ApplicationRunner", "CommandLineRunner")
+                    .contains(simpleName(m.getType().asString()))) {
+                return Optional.of(unit.file() + ":" + line(a) + " (@Bean " + simpleName(m.getType().asString())
+                        + ")");
+            }
+        }
+        Optional<TypeDeclaration> declaring = m.findAncestor(TypeDeclaration.class);
+        if (declaring.isEmpty() || !(declaring.get()
+                instanceof com.github.javaparser.ast.body.ClassOrInterfaceDeclaration c)) {
+            return Optional.empty();
+        }
+        String at = unit.file() + ":" + line(m.getName());
+        String name = m.getNameAsString();
+        int arity = m.getParameters().size();
+        for (ClassOrInterfaceType t : c.getImplementedTypes()) {
+            String simple = simpleName(t.getNameAsString());
+            if (Set.of("ApplicationRunner", "CommandLineRunner").contains(simple) && name.equals("run")
+                    && arity == 1) {
+                return Optional.of(at + " (" + simple + "#run)");
+            }
+            if (simple.equals("SmartInitializingSingleton") && name.equals("afterSingletonsInstantiated")
+                    && arity == 0) {
+                return Optional.of(at + " (SmartInitializingSingleton#afterSingletonsInstantiated)");
+            }
+            if (simple.equals("ApplicationListener") && name.equals("onApplicationEvent") && arity == 1
+                    && t.getTypeArguments().filter(args -> args.size() == 1
+                            && applicationEvent(simpleName(args.get(0).asString()))).isPresent()) {
+                return Optional.of(at + " (ApplicationListener<"
+                        + simpleName(t.getTypeArguments().get().get(0).asString()) + ">)");
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** {@code ApplicationStartedEvent}, {@code ApplicationReadyEvent}, ...: Spring Boot's lifecycle events. */
+    private static boolean applicationEvent(String simple) {
+        return simple.startsWith("Application") && simple.endsWith("Event")
+                && simple.length() > "ApplicationEvent".length();
+    }
+
+    private Map<String, String> startup(CallableDeclaration<?> callable) {
+        return startedBy.getOrDefault(callable, Map.of());
     }
 
     private Map<String, String> handlers(CallableDeclaration<?> callable) {
@@ -530,13 +643,14 @@ public final class ClientCallScanner {
         List<String> resilience4j = resilience4j(callable, type);
         Map<String, String> handlers = handlers(callable);
         Construction built = built(trace);
+        Map<String, String> startup = startup(callable);
 
         chosen = Map.of();
         branched.clear();
         Target single = target(uriArg, callable, type, evidence, null);
         if (branched.isEmpty()) {
             return List.of(new ClientCall(qualified, client, loadBalanced, method, single.host(), single.path(),
-                    uriArg.toString(), resilience4j, evidence, handlers, built));
+                    uriArg.toString(), resilience4j, evidence, handlers, built, null, startup));
         }
         VariableDeclarator local = branched.get(0);
         List<Expression> values = new ArrayList<>();
@@ -556,7 +670,7 @@ public final class ClientCallScanner {
                 why = "the value at " + labels.get(i) + " has no host";
             } else {
                 out.add(new ClientCall(qualified, client, loadBalanced, method, t.host(), t.path(),
-                        uriArg.toString(), resilience4j, evidence, handlers, built, labels.get(i)));
+                        uriArg.toString(), resilience4j, evidence, handlers, built, labels.get(i), startup));
             }
         }
         chosen = Map.of();
@@ -565,7 +679,7 @@ public final class ClientCallScanner {
             Val<String> host = Val.unknown(evidence + ": host not resolved from " + uriArg + "; "
                     + local.getNameAsString() + " is assigned at " + String.join(", ", labels) + " and " + why);
             return List.of(new ClientCall(qualified, client, loadBalanced, method, host, single.path(),
-                    uriArg.toString(), resilience4j, evidence, handlers, built));
+                    uriArg.toString(), resilience4j, evidence, handlers, built, null, startup));
         }
         return out;
     }
