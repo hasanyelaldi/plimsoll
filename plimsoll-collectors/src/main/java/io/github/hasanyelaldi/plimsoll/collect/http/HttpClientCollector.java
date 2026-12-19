@@ -208,6 +208,13 @@ public final class HttpClientCollector {
                         + "), so the host is resolved by DNS; not an edge");
                 continue;
             }
+            if (call.handlers().isEmpty() && !call.startup().isEmpty()) {
+                List<String> by = new ArrayList<>();
+                call.startup().forEach((name, at) -> by.add(name + " at " + at));
+                c.notes.add(request + " on " + to + " only from startup callbacks (" + String.join(", ", by)
+                        + "), once per start and from no request handler; not an edge (#54)");
+                continue;
+            }
             if (!call.resilience4j().isEmpty()) {
                 c.notes.add(request + " on " + to + " under " + String.join(", ", call.resilience4j())
                         + "; add an edges-hint.yaml entry for " + call.qualifiedMethod()

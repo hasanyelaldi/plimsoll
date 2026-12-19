@@ -579,4 +579,49 @@ class ClientCallScannerTest {
         assertThat(byName.get("\"http://x/one\"")).isEqualTo(Map.of("A#a", "C0.java:7"));
         assertThat(byName.get("\"http://x/two\"")).isEmpty();
     }
+
+    // ---- startup callbacks (#54) ---------------------------------------------
+
+    @Test
+    void requestsReachedFromStartupCallbacksListThem() {
+        List<ClientCall> calls = scan(HEADER + """
+                import org.springframework.boot.ApplicationRunner;
+                import org.springframework.boot.CommandLineRunner;
+                import org.springframework.context.ApplicationListener;
+                import org.springframework.context.event.EventListener;
+                class S implements CommandLineRunner, ApplicationListener<ApplicationReadyEvent> {
+                    @org.springframework.beans.factory.annotation.Autowired
+                    RestTemplate restTemplate;
+                    @EventListener
+                    void started(ApplicationStartedEvent e) { load(); }
+                    @EventListener(ApplicationReadyEvent.class)
+                    void ready() { restTemplate.getForObject("http://b-service/x", Object.class); }
+                    @jakarta.annotation.PostConstruct
+                    void init() { restTemplate.getForObject("http://c-service/x", Object.class); }
+                    public void run(String... args) { restTemplate.getForObject("http://d-service/x", Object.class); }
+                    public void onApplicationEvent(ApplicationReadyEvent e) {
+                        restTemplate.getForObject("http://e-service/x", Object.class);
+                    }
+                    @org.springframework.context.annotation.Bean
+                    ApplicationRunner runner() {
+                        return args -> restTemplate.getForObject("http://f-service/x", Object.class);
+                    }
+                    @EventListener
+                    void other(OrderPlacedEvent e) { restTemplate.getForObject("http://g-service/x", Object.class); }
+                    private void load() { restTemplate.getForObject("http://a-service/x", Object.class); }
+                }
+                """);
+        assertThat(calls).extracting(c -> c.host().value(), ClientCall::startup).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("b-service",
+                        Map.of("S#ready", "C0.java:14 (@EventListener on ApplicationReadyEvent)")),
+                org.assertj.core.groups.Tuple.tuple("c-service", Map.of("S#init", "C0.java:16 (@PostConstruct)")),
+                org.assertj.core.groups.Tuple.tuple("d-service", Map.of("S#run", "C0.java:18 (CommandLineRunner#run)")),
+                org.assertj.core.groups.Tuple.tuple("e-service",
+                        Map.of("S#onApplicationEvent", "C0.java:19 (ApplicationListener<ApplicationReadyEvent>)")),
+                org.assertj.core.groups.Tuple.tuple("f-service",
+                        Map.of("S#runner", "C0.java:22 (@Bean ApplicationRunner)")),
+                org.assertj.core.groups.Tuple.tuple("g-service", Map.of()),
+                org.assertj.core.groups.Tuple.tuple("a-service",
+                        Map.of("S#started", "C0.java:12 (@EventListener on ApplicationStartedEvent)")));
+    }
 }

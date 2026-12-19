@@ -27,6 +27,15 @@ the report format and the rules.
 
 ### Collectors
 
+- A request that only startup callbacks reach is a note, not an edge (#54). `ClientCallScanner` lists, for each
+  request, the startup callbacks from which it can be reached (by the same name-based call graph as request
+  handlers): `@EventListener` / `ApplicationListener` on an `Application*Event`, `@PostConstruct`,
+  `ApplicationRunner` / `CommandLineRunner#run`, `SmartInitializingSingleton#afterSingletonsInstantiated`, and
+  `@Bean` methods returning an `ApplicationRunner` or `CommandLineRunner`. A request that such a callback reaches and
+  no request handler does runs once per start, so it no longer counts in A1; the note names the callback with its
+  `file:line`. A request that a handler also reaches stays an edge. On petclinic, genai-service→vets-service (an
+  `@EventListener` on `ApplicationStartedEvent`) becomes a note; the petclinic report is not regenerated in this
+  change.
 - A URI chosen in branches gives one edge per host (ADR 0023, #137). A local variable assigned in its method, such as
   TrainTicket's `requestUrl = ""` set in an `if` and an `else`, has the values of its initializer (unless `""` or
   `null`) and of each assignment; when every value folds to a host, the request gives one request per value. The
