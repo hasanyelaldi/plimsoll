@@ -449,6 +449,77 @@ class ProjectCollectorTest {
         assertThat(r.coverage().manifests()).containsExactly("deploy/istio-configmap.yaml");
     }
 
+    // ---- deployment variants (ADR 0024, #49) ------------------------------
+
+    private static final String ISTIO_GATEWAY = """
+            apiVersion: networking.istio.io/v1
+            kind: Gateway
+            metadata: { name: shop }
+            spec: { selector: { istio: ingressgateway } }
+            """;
+
+    private static String deployment(String name) {
+        return """
+                apiVersion: apps/v1
+                kind: Deployment
+                metadata: { name: %s-deployment }
+                spec:
+                  template:
+                    metadata: { labels: { app: %s } }
+                """.formatted(name, name);
+    }
+
+    /** #49: TrainTicket's gateway is deployed only by quickstart-k8s, the Istio manifests come with k8s-with-istio. */
+    @Test
+    void aCallerDeployedOnlyByAVariantWithoutIstioGetsNoIstioLayer() throws IOException {
+        copy("projects/effective-mesh/frontend", "frontend");
+        write("deploy/k8s-with-istio/gateway.yaml", ISTIO_GATEWAY);
+        write("deploy/k8s-with-istio/productpage.yaml", deployment("productpage"));
+        write("deploy/quickstart-k8s/frontend.yaml", deployment("frontend"));
+        write("deploy/quickstart-k8s/productpage.yaml", deployment("productpage"));
+        ProjectCollector.Result r = ProjectCollector.collect(dir);
+
+        assertThat(edge(r, "productpage", "/productpage/**").layers()).extracting(Layer::kind)
+                .doesNotContain("istio");
+        assertThat(r.notes()).contains(
+                "frontend: no Istio layer on its calls; its workloads (deploy/quickstart-k8s/frontend.yaml:3 "
+                        + "Deployment frontend-deployment) are only in deployment variants without an Istio "
+                        + "manifest; the Istio manifests come with deploy/k8s-with-istio (#49)",
+                "deployment variant deploy/k8s-with-istio deploys 1 service of the graph, with Istio "
+                        + "(deploy/k8s-with-istio/gateway.yaml) (#49)",
+                "deployment variant deploy/quickstart-k8s deploys 2 services of the graph, without an Istio "
+                        + "manifest (#49)");
+        assertThat(r.notes()).noneMatch(n -> n.startsWith("productpage: no VirtualService"));
+        assertThat(r.coverage().manifests()).containsExactly("deploy/k8s-with-istio/gateway.yaml",
+                "deploy/k8s-with-istio/productpage.yaml", "deploy/quickstart-k8s/frontend.yaml",
+                "deploy/quickstart-k8s/productpage.yaml");
+    }
+
+    @Test
+    void aCallerAlsoDeployedByAVariantWithIstioKeepsTheIstioLayer() throws IOException {
+        copy("projects/effective-mesh/frontend", "frontend");
+        write("deploy/k8s-with-istio/gateway.yaml", ISTIO_GATEWAY);
+        write("deploy/k8s-with-istio/frontend.yaml", deployment("frontend"));
+        write("deploy/quickstart-k8s/frontend.yaml", deployment("frontend"));
+        ProjectCollector.Result r = ProjectCollector.collect(dir);
+
+        assertThat(innermost(edge(r, "productpage", "/productpage/**")).kind()).isEqualTo("istio");
+        assertThat(r.notes()).noneMatch(n -> n.contains("no Istio layer on its calls"));
+        assertThat(r.coverage().manifests()).containsExactly("deploy/k8s-with-istio/gateway.yaml");
+    }
+
+    /** Istio manifests apart from every workload do not say which deployment they belong to. */
+    @Test
+    void istioManifestsApartFromEveryWorkloadChangeNothing() throws IOException {
+        copy("projects/effective-mesh/frontend", "frontend");
+        write("istio/gateway.yaml", ISTIO_GATEWAY);
+        write("k8s/frontend.yaml", deployment("frontend"));
+        ProjectCollector.Result r = ProjectCollector.collect(dir);
+
+        assertThat(innermost(edge(r, "productpage", "/productpage/**")).kind()).isEqualTo("istio");
+        assertThat(r.notes()).noneMatch(n -> n.contains("(#49)"));
+    }
+
     // ---- data plane mode (ADR 0017, #27) ----------------------------------
 
     private void frontendIn(String namespaceLabels, String serviceLabels) throws IOException {

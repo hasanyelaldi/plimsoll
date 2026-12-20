@@ -27,6 +27,12 @@ the report format and the rules.
 
 ### Collectors
 
+- Istio manifests of another deployment variant no longer apply to a caller deployed only without Istio (ADR 0024,
+  #49). A directory of Kubernetes workload manifests is a deployment variant; it comes with Istio when an Istio
+  manifest is in it or above it. When one variant does, a caller whose workloads are all in variants without Istio
+  gets no Istio layer, with a note; a note per variant says what it deploys. Data plane labels (ADR 0017) still take
+  precedence. TrainTicket's gateway (deployed only by `quickstart-k8s`) is expected to lose the Istio default; the
+  report is not regenerated.
 - A request that only startup callbacks reach is a note, not an edge (#54). `ClientCallScanner` lists, for each
   request, the startup callbacks from which it can be reached (by the same name-based call graph as request
   handlers): `@EventListener` / `ApplicationListener` on an `Application*Event`, `@PostConstruct`,
