@@ -15,6 +15,7 @@ import io.github.hasanyelaldi.plimsoll.collect.http.ClientCallScanner;
 import io.github.hasanyelaldi.plimsoll.collect.http.HttpClientCollector;
 import io.github.hasanyelaldi.plimsoll.collect.http.HttpClientCollector.EdgeKey;
 import io.github.hasanyelaldi.plimsoll.collect.istio.DataPlane;
+import io.github.hasanyelaldi.plimsoll.collect.istio.DeploymentVariants;
 import io.github.hasanyelaldi.plimsoll.collect.istio.IstioCollector;
 import io.github.hasanyelaldi.plimsoll.collect.istio.IstioCollector.Kind;
 import io.github.hasanyelaldi.plimsoll.collect.istio.IstioCollector.Route;
@@ -322,8 +323,19 @@ public final class ProjectCollector {
                 runningRoutes.put(service, dump.routes().routes());
             }
         });
+        DeploymentVariants.Result variants = null;
+        if (mesh && !labelled) {
+            Set<String> names = new TreeSet<>(modules.keySet());
+            edges.forEach(e -> {
+                names.add(e.from());
+                names.add(e.to());
+            });
+            variants = DeploymentVariants.collect(root, kubernetes, manifests.stream()
+                    .filter(m -> !httpRoutes.contains(m)).toList(), names);
+            notes.addAll(variants.notes());
+        }
         GraphAssembler.Result assembled = GraphAssembler.assemble(edges,
-                new HttpClientCollector.Result(httpLayers, List.of()), istio, runningRoutes, dataPlane);
+                new HttpClientCollector.Result(httpLayers, List.of()), istio, runningRoutes, dataPlane, variants);
         notes.addAll(assembled.notes());
         List<Edge> allEdges = new ArrayList<>(assembled.edges());
         allEdges.addAll(externalEdges);
@@ -338,7 +350,7 @@ public final class ProjectCollector {
         Coverage coverage = new Coverage("collected from " + modules.size() + " service module"
                 + (modules.size() == 1 ? "" : "s"),
                 sourcesRead(root, modules, services.graph(), dumps),
-                manifestsRead(root, manifests, dataPlane),
+                manifestsRead(root, manifests, dataPlane, variants),
                 edgeSearches(allEdges, searched, e -> !external.contains(e.to())
                         && (mesh || runningRoutes.containsKey(e.from()))),
                 unread.stream().sorted(UnreadSource.ORDER).distinct().toList());
@@ -509,12 +521,19 @@ public final class ProjectCollector {
         }
     }
 
-    /** The Istio manifests, then the other manifests data plane labels were read from, sorted together. */
-    private static List<String> manifestsRead(Path root, List<Path> manifests, DataPlane.Result dataPlane) {
+    /**
+     * The Istio manifests, then the other manifests data plane labels were read from, and the workload manifests of
+     * the deployment variants when they kept a service out of the mesh (ADR 0024), sorted together.
+     */
+    private static List<String> manifestsRead(Path root, List<Path> manifests, DataPlane.Result dataPlane,
+            DeploymentVariants.Result variants) {
         TreeSet<String> out = manifests.stream().map(p -> relative(root, p))
                 .collect(Collectors.toCollection(TreeSet::new));
         if (dataPlane != null) {
             out.addAll(dataPlane.files());
+        }
+        if (variants != null && !variants.outside().isEmpty()) {
+            out.addAll(variants.files());
         }
         return List.copyOf(out);
     }

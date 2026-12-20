@@ -3,6 +3,7 @@ package io.github.hasanyelaldi.plimsoll.collect;
 import io.github.hasanyelaldi.plimsoll.collect.http.HttpClientCollector;
 import io.github.hasanyelaldi.plimsoll.collect.istio.DataPlane;
 import io.github.hasanyelaldi.plimsoll.collect.istio.DataPlane.Mode;
+import io.github.hasanyelaldi.plimsoll.collect.istio.DeploymentVariants;
 import io.github.hasanyelaldi.plimsoll.collect.istio.IstioCollector;
 import io.github.hasanyelaldi.plimsoll.collect.istio.IstioCollector.Kind;
 import io.github.hasanyelaldi.plimsoll.collect.istio.IstioCollector.Route;
@@ -44,6 +45,9 @@ import java.util.stream.Collectors;
  * <p>ADR 0017: with data plane labels read, an edge gets no Istio layer when its caller has neither a sidecar nor
  * ambient mode, or is in ambient mode while its callee has no waypoint. A caller whose mode is not known keeps the
  * layer, with a note.
+ *
+ * <p>ADR 0024: without data plane labels, an edge gets no Istio layer when its caller is deployed only by deployment
+ * variants that come without an Istio manifest, while another variant comes with one.
  */
 public final class GraphAssembler {
 
@@ -86,6 +90,15 @@ public final class GraphAssembler {
     /** @param dataPlane the data plane mode of each service (ADR 0017), or {@code null} when no labels were read */
     public static Result assemble(List<Edge> edges, HttpClientCollector.Result http, IstioCollector.Result istio,
             Map<String, List<Route>> running, DataPlane.Result dataPlane) {
+        return assemble(edges, http, istio, running, dataPlane, null);
+    }
+
+    /**
+     * @param variants the deployment variants of the directory (ADR 0024), or {@code null} when they are not read;
+     *                 not read when {@code dataPlane} is given
+     */
+    public static Result assemble(List<Edge> edges, HttpClientCollector.Result http, IstioCollector.Result istio,
+            Map<String, List<Route>> running, DataPlane.Result dataPlane, DeploymentVariants.Result variants) {
         if (http != null) {
             edges = edges.stream().map(e -> http.layerFor(e).map(l -> withLayer(e, l)).orElse(e)).toList();
         }
@@ -106,6 +119,7 @@ public final class GraphAssembler {
         Set<String> runningNotes = new TreeSet<>();
         Set<String> dataPlaneNotes = new TreeSet<>();
         Set<String> bypassed = new TreeSet<>();
+        Set<String> outside = new TreeSet<>();
         for (Edge e : edges) {
             List<Route> dumped = running.getOrDefault(e.from(), List.of()).stream()
                     .filter(r -> r.to().equals(e.to())).toList();
@@ -126,6 +140,12 @@ public final class GraphAssembler {
             if (dataPlane != null && !proxied(e, dataPlane,
                     routesByCallee.getOrDefault(e.to(), List.of()).stream().anyMatch(r -> r.kind() == Kind.VIRTUAL_SERVICE),
                     dataPlaneNotes)) {
+                bypassed.add(e.to());
+                out.add(e);
+                continue;
+            }
+            if (dataPlane == null && variants != null && variants.outsideMesh(e.from())) {
+                outside.add(e.from() + ": no Istio layer on its calls; " + variants.reason(e.from()) + " (#49)");
                 bypassed.add(e.to());
                 out.add(e);
                 continue;
@@ -153,6 +173,7 @@ public final class GraphAssembler {
         });
         notes.addAll(runningNotes);
         notes.addAll(dataPlaneNotes);
+        notes.addAll(outside);
         new TreeMap<>(running).forEach((from, routes) -> {
             Map<String, List<String>> unused = new TreeMap<>();
             routes.stream().filter(r -> !calledFromDump.contains(from + "→" + r.to()))

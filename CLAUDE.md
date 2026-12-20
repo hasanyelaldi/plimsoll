@@ -50,12 +50,12 @@ plimsoll-collectors/  read real config into the model: Spring Boot properties, R
 plimsoll-cli/     picocli entry point: `plimsoll analyze <spec-or-dir>` (a directory is collected; a Coverage section lists the files read per service, the layer kinds searched and found per edge, and the configuration it did not read (config imports and config server, profile documents and activations, other config files, placeholders under collected prefixes) under Sources not read; then collector notes sorted in a Notes section; several repositories are analysed by checking them out side by side under one directory, ADR 0010)
 examples/         hand-written specs; checkout.yaml is the canonical demo and acceptance test
 findings/         runs on real testbeds (pinned commit, generated report, hand check, gaps); petclinic.md for #9, trainticket.md for #28
-docs/adr/         decisions in MADR format (0001–0023 below)
+docs/adr/         decisions in MADR format (0001–0024 below)
 kb/defaults/      library defaults knowledge base, one YAML file per library
 kb/detectors/     patterns of mechanisms no collector models (PLM-C1); `Detector` in `…collect.detect`
 ```
 
-Base package: `io.github.hasanyelaldi.plimsoll`. Collectors live in `plimsoll-collectors` (package `…plimsoll.collect`); its differential oracles bind the same fixture with real Spring Boot. With Istio manifests given, every edge gets an Istio layer unless data plane labels show that no proxy applying HTTP policy is on it (ADR 0017); a host with several HTTP routes keeps the fields they agree on, the rest is `UNKNOWN`. Maven coordinates: `io.github.hasanyelaldi:plimsoll-core`, `plimsoll-collectors`, `plimsoll-cli`.
+Base package: `io.github.hasanyelaldi.plimsoll`. Collectors live in `plimsoll-collectors` (package `…plimsoll.collect`); its differential oracles bind the same fixture with real Spring Boot. With Istio manifests given, every edge gets an Istio layer unless data plane labels show that no proxy applying HTTP policy is on it (ADR 0017) or, without labels, the caller is deployed only by deployment variants (directories of workload manifests) without an Istio manifest while another variant has one (ADR 0024, `DeploymentVariants`); a host with several HTTP routes keeps the fields they agree on, the rest is `UNKNOWN`. Maven coordinates: `io.github.hasanyelaldi:plimsoll-core`, `plimsoll-collectors`, `plimsoll-cli`.
 
 ## Domain model
 
@@ -215,6 +215,7 @@ Seed entries, all `verified_by: none` until checked against primary sources:
 - 0021 Tries that did not reach the callee (#119): a client span with no server span under it and no service in its `server.address` is a call to B when its endpoint (`server.address:server.port`, else the scheme's default port) is one that server spans of B, and of no other graph service, were served at in the files read; it counts in tries per request and in observed amplification; an endpoint of several services is ambiguous, a note.
 - 0022 Request handlers as alternatives (#131): `Edge.alternatives` groups the edges of a choice; A1 takes the max over alternatives of the sum within each; a module's request handlers (`@*Mapping` methods) and a name-based call graph place code edges in the alternatives of `requests of <service>`, a gateway's routes join that choice (#58); edges no handler reaches are summed as before.
 - 0023 Hosts chosen in branches (#137): a URI local assigned in its method gives one request per value (initializer unless `""`/`null`, each assignment) when every value folds to a host; each handler reaching it becomes one alternative per value (per combination, at most 16, else summed with a note); no handler: choice `branches at <file:line>`.
+- 0024 Deployment variants (#49): a directory of workload manifests is a variant, with Istio when an Istio manifest is in it or above; when one variant has Istio, a caller deployed only by variants without it gets no Istio layer (note); a service with no workload manifest, or Istio manifests apart from every workload, change nothing; data plane labels (ADR 0017) take precedence.
 
 ## Related work (cite it, do not duplicate it)
 
