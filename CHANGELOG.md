@@ -6,6 +6,14 @@ the report format and the rules.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
+Collector accuracy on real repositories: one request runs one request handler (ADR 0022), a host chosen in branches
+gives one edge per branch (ADR 0023), requests made only at startup are notes, and Istio manifests of another
+deployment variant no longer apply (ADR 0024). TrainTicket's 128 code edges are found (#55) and its A1 errors then go
+from 21 to 12; on petclinic customers- and visits-service go from at least ×3 to ×2,
+and vets-service from at least ×2 to ×1.
+
 ### Analysis
 
 - An alternative may hold several edges (ADR 0022, #131, part 1). `Edge.alternatives` names the alternatives of the
@@ -82,6 +90,14 @@ the report format and the rules.
 
 - The alternatives of an edge (ADR 0022) are kept sorted, so reports no longer list them in a different order from
   one run to the next.
+
+### Documentation
+
+- ADR 0022 Request handlers as alternatives (#131, #58), amending ADR 0012; ADR 0023 Hosts chosen in branches (#137);
+  ADR 0024 Deployment variants (#49).
+- `findings/trainticket.md` and `findings/petclinic.md`: reports regenerated on the v0.5 collectors, with hand checks
+  of the code edges (#55), request handlers (#131), branches (#137), deployment variants (#49) and startup requests
+  (#54). TrainTicket: 12 error, 159 warn, 565 info; petclinic: 4 error, 4 warn, 16 info.
 
 ## [0.4.0] - 2026-12-12
 
@@ -342,7 +358,8 @@ Library defaults are in `kb/defaults/`, one file per library, each entry with it
 - Java 21, Maven multi-module build, CI on every push and pull request (#1).
 - `release` profile for Maven Central through the Central Portal (#64).
 
-[Unreleased]: https://github.com/hasanyelaldi/plimsoll/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/hasanyelaldi/plimsoll/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.5.0
 [0.4.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.4.0
 [0.3.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.3.0
 [0.2.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.2.0
