@@ -495,6 +495,25 @@ class ProjectCollectorTest {
                 "deploy/quickstart-k8s/productpage.yaml");
     }
 
+    /** TrainTicket's quickstart-k8s deploys from deploy.yaml.sample, which a script turns into deploy.yaml. */
+    @Test
+    void aSampleManifestCountsAsAWorkloadOfItsVariantOnly() throws IOException {
+        copy("projects/effective-mesh/frontend", "frontend");
+        write("deploy/k8s-with-istio/gateway.yaml", ISTIO_GATEWAY);
+        write("deploy/k8s-with-istio/productpage.yaml", deployment("productpage"));
+        write("deploy/quickstart-k8s/deploy.yaml.sample", deployment("frontend") + "---\n" + ISTIO_GATEWAY);
+        ProjectCollector.Result r = ProjectCollector.collect(dir);
+
+        assertThat(edge(r, "productpage", "/productpage/**").layers()).extracting(Layer::kind)
+                .doesNotContain("istio");
+        assertThat(r.notes()).contains("frontend: no Istio layer on its calls; its workloads "
+                + "(deploy/quickstart-k8s/deploy.yaml.sample:3 Deployment frontend-deployment) are only in deployment "
+                + "variants without an Istio manifest; the Istio manifests come with deploy/k8s-with-istio (#49)");
+        // a sample is never read as an Istio manifest
+        assertThat(r.coverage().manifests()).containsExactly("deploy/k8s-with-istio/gateway.yaml",
+                "deploy/k8s-with-istio/productpage.yaml", "deploy/quickstart-k8s/deploy.yaml.sample");
+    }
+
     @Test
     void aCallerAlsoDeployedByAVariantWithIstioKeepsTheIstioLayer() throws IOException {
         copy("projects/effective-mesh/frontend", "frontend");

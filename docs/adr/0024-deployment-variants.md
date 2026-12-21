@@ -22,6 +22,9 @@ findings came from a combination the repository never deploys.
 - A **deployment variant** is a directory that directly holds Kubernetes workload manifests (`Deployment`,
   `StatefulSet`, `DaemonSet`). It deploys a service of the graph when one of its workloads has the service's name as
   `metadata.name` or as an `app` / `app.kubernetes.io/name` label on the workload or its pod template.
+- A `.yaml.sample` / `.yml.sample` file that looks like a Kubernetes manifest counts as a workload manifest of its
+  directory, for variants only (never as an Istio manifest or for data plane labels). TrainTicket's `quickstart-k8s`
+  deploys from `yamls/deploy.yaml.sample`, which `hack/deploy` turns into the `deploy.yaml` it applies.
 - A variant **comes with Istio** when an Istio manifest is in its directory or in a directory above it (the analysed
   directory included).
 - When at least one variant comes with Istio, a service whose workloads are all in variants without Istio is
@@ -47,8 +50,8 @@ findings came from a combination the repository never deploys.
 
 ## Consequences
 
-- On TrainTicket the gateway's edges are expected to lose their Istio layer, and with it the 34 A3 `INFO` findings
-  and the gateway's share of A1. The report is not regenerated in this change.
+- On TrainTicket `ts-gateway-service` and `ts-food-delivery-service` (both deployed only by `quickstart-k8s`) lose
+  their Istio layer: the 34 A3 `INFO` findings on the gateway's routes go, and A1 errors go from 17 to 12.
 - A variant is a directory: manifests of one deployment spread over sibling directories (for example `base/` and
   `istio/` of a Kustomize layout) count as separate variants. Kustomize, Helm templates and labels set only in the
   cluster are not read.
