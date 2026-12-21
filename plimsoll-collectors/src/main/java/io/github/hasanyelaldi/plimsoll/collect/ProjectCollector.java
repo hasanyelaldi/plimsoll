@@ -84,6 +84,8 @@ import java.util.stream.Stream;
  *   <li>When a Kubernetes manifest (a YAML file with {@code apiVersion:} and {@code kind:}) has Istio data plane
  *       labels ({@link DataPlane#MARKERS}), every Kubernetes manifest is read for namespaces, workloads and
  *       Services, and the data plane mode decides which edges get an Istio layer (ADR 0017).
+ *   <li>Without data plane labels, the directories of workload manifests are deployment variants (ADR 0024); a
+ *       {@code .yaml.sample} / {@code .yml.sample} Kubernetes file counts as a workload manifest for them only.
  * </ul>
  *
  * <p>Every module is also searched for mechanisms no collector models ({@link Detector}); they become PLM-C1. Its
@@ -192,9 +194,10 @@ public final class ProjectCollector {
         List<Path> moduleRoots = new ArrayList<>();
         List<Path> manifests = new ArrayList<>();
         List<Path> kubernetes = new ArrayList<>();
+        List<Path> samples = new ArrayList<>();
         List<Path> httpRoutes = new ArrayList<>();
         List<Path> libraries = new ArrayList<>();
-        boolean labelled = walk(root, moduleRoots, libraries, manifests, kubernetes, httpRoutes);
+        boolean labelled = walk(root, moduleRoots, libraries, manifests, kubernetes, samples, httpRoutes);
         if (moduleRoots.isEmpty()) {
             throw new InvalidSpecException(dir + ": no service module found (a directory with " + EDGES_HINT
                     + ", src/main/resources/application.yml or a Spring Boot application in src/main/java)"
@@ -330,7 +333,8 @@ public final class ProjectCollector {
                 names.add(e.from());
                 names.add(e.to());
             });
-            variants = DeploymentVariants.collect(root, kubernetes, manifests.stream()
+            variants = DeploymentVariants.collect(root,
+                    Stream.concat(kubernetes.stream(), samples.stream()).sorted().toList(), manifests.stream()
                     .filter(m -> !httpRoutes.contains(m)).toList(), names);
             notes.addAll(variants.notes());
         }
@@ -540,11 +544,14 @@ public final class ProjectCollector {
 
     /**
      * @param kubernetes collects every YAML file outside {@code src} that looks like a Kubernetes manifest
+     * @param samples    collects every {@code .yaml.sample} / {@code .yml.sample} file outside {@code src} that looks
+     *                   like a Kubernetes manifest: a script turns it into the manifest it applies, so it is read for
+     *                   deployment variants only (ADR 0024)
      * @param httpRoutes collects the YAML files with a Gateway API route that are no Istio manifests
      * @return whether one of them has Istio data plane labels (ADR 0017)
      */
     private static boolean walk(Path root, List<Path> modules, List<Path> libraries, List<Path> manifests,
-            List<Path> kubernetes, List<Path> httpRoutes) {
+            List<Path> kubernetes, List<Path> samples, List<Path> httpRoutes) {
         boolean[] labelled = {false};
         try {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
@@ -568,6 +575,12 @@ public final class ProjectCollector {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                     String name = file.getFileName().toString();
+                    if (attrs.isRegularFile() && name.matches(".*\\.ya?ml\\.sample")) {
+                        String text = Files.readString(file, StandardCharsets.UTF_8);
+                        if (text.contains("apiVersion:") && text.contains("kind:")) {
+                            samples.add(file);
+                        }
+                    }
                     if (attrs.isRegularFile() && name.matches(".*\\.ya?ml") && !name.equals(EDGES_HINT)) {
                         String text = Files.readString(file, StandardCharsets.UTF_8);
                         if (ISTIO_MARKERS.stream().anyMatch(text::contains)) {
@@ -590,6 +603,7 @@ public final class ProjectCollector {
         libraries.sort(null);
         manifests.sort(null);
         kubernetes.sort(null);
+        samples.sort(null);
         httpRoutes.sort(null);
         return labelled[0];
     }
