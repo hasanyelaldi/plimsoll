@@ -9,7 +9,7 @@ Issue #9. Testbed choice: ADR 0005. The full generated report is in [`petclinic-
 | spring-petclinic-microservices | `1d76b00d683e86b62867a6bf59530f8ab301244f` (7 Oct 2026), Spring Boot 4.0.1, Spring Cloud 2025.1.0 (Gateway 5.0.0) |
 | spring-petclinic-microservices-config | `323993ce2519c6d02df63e08bf4458d123d3b611` (2 May 2026), read by hand only (and served by the config server in the trace capture) |
 | Traces | OpenTelemetry Java agent 2.34.0, Plimsoll main after #118; see [Traces (#114)](#traces-114) |
-| Plimsoll | `3851edd` (main after #35); report regenerated after #23 (PLM-C1, Coverage section) after #37 (client calls in code), #38 (unlimited timeouts, ADR 0011), #48 (alternative routes, ADR 0012), #24 (A3 reads retry conditions, A1 per-class figures, ADR 0014) #22 (circuit breakers listed, ADR 0015), #18 (Spring Cloud CircuitBreaker `Customizer` read, then `cbFactory.create` call sites) and #19 (Spring AI retry to the external provider `openai`, ADR 0019), same command |
+| Plimsoll | `3851edd` (main after #35); report regenerated after #23 (PLM-C1, Coverage section) after #37 (client calls in code), #38 (unlimited timeouts, ADR 0011), #48 (alternative routes, ADR 0012), #24 (A3 reads retry conditions, A1 per-class figures, ADR 0014) #22 (circuit breakers listed, ADR 0015), #18 (Spring Cloud CircuitBreaker `Customizer` read, then `cbFactory.create` call sites), #19 (Spring AI retry to the external provider `openai`, ADR 0019) and #54 (startup-only requests are notes; reports regenerated on main after #148), same command |
 
 ```bash
 git clone https://github.com/spring-petclinic/spring-petclinic-microservices.git
@@ -22,14 +22,14 @@ No file in petclinic was changed and no `edges-hint.yaml` was added: this is wha
 
 ## Result
 
-After #19: **4 error, 4 warn, 18 info**: genai-service's OpenAI starter becomes an edge to the external service `openai` with a `spring-ai` layer, which gives the new A1 ERROR (×22), an A5 WARN on api-gateway→genai-service→openai, and A2a and A4 INFO on the new edge; the C1 on genai-service is gone, because the Spring AI retry it flagged is now modelled. See [Spring AI and the LLM provider (#19)](#spring-ai-and-the-llm-provider-19). After #18: 3 error, 4 warn, 16 info: the C1 on api-gateway is gone, because the reactive Spring Cloud CircuitBreaker it flagged is now modelled. After #37: 3 error, 5 warn, 16 info. The graph has one entry (`api-gateway`) and seven edges: four from Gateway routes and three from `@LoadBalanced` WebClient calls found in code. The first run (before #37) gave 3 error, 5 warn, 10 info on the four route edges only; the six new findings are all INFO.
+After #54: **4 error, 4 warn, 16 info**: genai-service→vets-service runs only at startup and is a note, not an edge, so vets-service is ×1 and its A1 and A2b INFO are gone. After #19: 4 error, 4 warn, 18 info: genai-service's OpenAI starter becomes an edge to the external service `openai` with a `spring-ai` layer, which gives the new A1 ERROR (×22), an A5 WARN on api-gateway→genai-service→openai, and A2a and A4 INFO on the new edge; the C1 on genai-service is gone, because the Spring AI retry it flagged is now modelled. See [Spring AI and the LLM provider (#19)](#spring-ai-and-the-llm-provider-19). After #18: 3 error, 4 warn, 16 info: the C1 on api-gateway is gone, because the reactive Spring Cloud CircuitBreaker it flagged is now modelled. After #37: 3 error, 5 warn, 16 info. The graph has one entry (`api-gateway`) and seven edges: four from Gateway routes and three from `@LoadBalanced` WebClient calls found in code. The first run (before #37) gave 3 error, 5 warn, 10 info on the four route edges only; the six new findings are all INFO.
 
 | Service | Amplification |
 | --- | --- |
 | api-gateway | ×1 |
 | customers-service | at least ×2 |
 | genai-service | ×2 |
-| vets-service | at least ×2 |
+| vets-service | ×1 |
 | visits-service | at least ×2 |
 | openai (external) | at least ×22 |
 
@@ -44,7 +44,6 @@ After #19: **4 error, 4 warn, 18 info**: genai-service's OpenAI starter becomes 
 | WARN | A4 | api-gateway→customers-service, genai-service, visits-service | zero backoff |
 | WARN | A5 | api-gateway→genai-service→openai | retries on 2 edges of one path |
 | INFO | A1 | customers-service, visits-service | at least ×2 (fanout of a code edge `UNKNOWN`); max over 2 alternatives of requests of api-gateway; by failure class ×1 for a 4xx status, ×2 for any other class |
-| INFO | A1 | vets-service | at least ×2 (genai-service ×2); max over 2 alternatives of requests of api-gateway |
 | INFO | A2a | the three retried route edges | cannot evaluate (gateway deadline `UNKNOWN`) |
 | INFO | A2a | genai-service→openai | cannot evaluate (genai-service deadline and the provider call's per-try timeout `UNKNOWN`) |
 | INFO | A2b | the seven edges between services | cannot evaluate (callee deadline `UNKNOWN`); none on genai-service→openai, an external callee without a deadline (ADR 0019) |
@@ -136,7 +135,7 @@ Not gaps: Spring Cloud LoadBalancer retries stay off (`spring.cloud.loadbalancer
 | Value | Why it is higher than the real per-request bound | Follow-up |
 | --- | --- | --- |
 | customers-service, visits-service at least ×2 | Was ×3 until #58: the composite `GET /api/gateway/owners/{id}` path (×1) comes from the gateway's own controller, not a route, and was added to the route (×2, POST retried). Since ADR 0022 the controller's handler `ApiGatewayController#getOwnerDetails` is one alternative of `requests of api-gateway` next to the routes, so A1 takes the max, ×2, which is the real bound. | fixed (#58, ADR 0022) |
-| vets-service at least ×2 | Was ×3 before #48 (vets route ×1 plus genai route ×2 summed); now the max of the two routes. genai-service→vets-service runs once at startup (`@EventListener` on `ApplicationStartedEvent`), not per request; without it vets-service is ×1. Since #54 it is a note, not an edge; this report predates that change and is regenerated on the next petclinic run. | #54 (fixed, report not regenerated) |
+| vets-service ×1 (was at least ×2) | Was ×3 before #48 (vets route ×1 plus genai route ×2 summed); now the max of the two routes. genai-service→vets-service runs once at startup (`@EventListener` on `ApplicationStartedEvent`), not per request; without it vets-service is ×1. Since #54 it is a note, not an edge, and vets-service is ×1. | fixed (#54) |
 
 Both are upper bounds that stay safe (never lower than the real value); no false positive at WARN or ERROR follows from them, since A1 stays below the limit of 10 on those services. The ERROR on `openai` does not depend on them: it takes genai-service's ×2 from its gateway route alone.
 
@@ -162,15 +161,14 @@ The configured graph was compared with traces of a real run (ADR 0020). The repo
 java -jar plimsoll-cli/target/plimsoll.jar analyze --format=MARKDOWN spring-petclinic-microservices --traces petclinic-traces.jsonl
 ```
 
-**Result: 4 error, 4 warn, 18 info, as without traces.** No PLM-C3: every call between services in the traces is an edge of the graph. No PLM-C4: at most two tries per request on api-gateway→customers-service (the outage, below) and one on every other edge, within every bound that is known. A1 adds what was observed:
+**Result: 4 error, 4 warn, 16 info, as without traces** (18 info before #54). No PLM-C3: every call between services in the traces is an edge of the graph. No PLM-C4: at most two tries per request on api-gateway→customers-service (the outage, below) and one on every other edge, within every bound that is known. A1 adds what was observed:
 
 | Service | A1 | Observed |
 | --- | --- | --- |
 | customers-service | at least ×2 | up to ×2; up to 2 tries per request on api-gateway→customers-service |
-| vets-service | at least ×2 | up to ×1 |
 | visits-service | at least ×2 | up to ×1; up to 1 try per request on api-gateway→visits-service |
 
-The two code edges into customers- and visits-service have no fanout (ADR 0009), so A1 also names their tries per request. The trace confirms the fanout of 1 that A1 assumed for `GET /api/gateway/owners/{id}`: one call to customers-service, then one to visits-service for all pets. Three graph edges have no call: api-gateway→genai-service and genai-service→openai (genai-service not running), genai-service→vets-service (a startup call, #54).
+The two code edges into customers- and visits-service have no fanout (ADR 0009), so A1 also names their tries per request. The trace confirms the fanout of 1 that A1 assumed for `GET /api/gateway/owners/{id}`: one call to customers-service, then one to visits-service for all pets. Two graph edges have no call: api-gateway→genai-service and genai-service→openai (genai-service not running). genai-service→vets-service, a startup call, was a third until #54 made it a note. vets-service at ×1 gets no A1 finding, so its observed ×1 is not shown.
 
 **Hand check of the outage.** During the outage each `POST /api/customer/owners` made 2 tries to the stopped instance (connection refused) and each `GET` 1, as the gateway's `Retry` filter says (`retries: 1`, `methods: POST`) and as the A3 ERROR on api-gateway→customers-service reports ("2 tries"). `GET /api/gateway/owners/1` made 1 try through the `@LoadBalanced` WebClient, which does not retry. None of these tries reached a server span, and with `eureka.instance.prefer-ip-address: true` the client span's `server.address` is the instance's IP, which names no service. Until #119 they were only the note "12 client spans to 10.0.0.1", and tries per request on api-gateway→customers-service stayed 1. Since ADR 0021 the endpoint `10.0.0.1:53459` links them: customers-service's server spans before the outage were served at it, and no other service's were. So the 12 client spans count as tries to customers-service, the note names the client and the server span that linked them, and A1 shows up to 2 tries per request, the gateway's configured 2. No PLM-C4 follows, because the code edge `GET /owners/{ownerId}` into customers-service has an `UNKNOWN` fanout, so the edge's bound is not known; a gateway retrying more than configured would show in the A1 detail, not as a finding.
 
