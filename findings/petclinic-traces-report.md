@@ -1,6 +1,6 @@
 # Plimsoll analysis of `spring-petclinic-microservices`
 
-**4 error, 4 warn, 18 info**
+**4 error, 4 warn, 16 info**
 
 ## Amplification per service
 
@@ -12,7 +12,7 @@ Limit: 10
 | customers-service | at least ×2 |
 | genai-service | ×2 |
 | openai | at least ×22 |
-| vets-service | at least ×2 |
+| vets-service | ×1 |
 | visits-service | at least ×2 |
 
 ## Findings
@@ -28,7 +28,6 @@ Limit: 10
 | WARN | PLM-A4 | api-gateway→visits-service (/api/visit/**) | zero backoff |
 | WARN | PLM-A5 | api-gateway→genai-service→openai | retries on 2 edges of one path |
 | INFO | PLM-A1 | customers-service | at least ×2, limit 10; max over 2 alternatives of requests of api-gateway; by failure class at customers-service: ×1 for status-409 or status-429 or status-4xx-other, ×2 for any other class; observed up to ×2; observed up to 2 tries per request on api-gateway→customers-service; the real value may be higher |
-| INFO | PLM-A1 | vets-service | at least ×2 (genai-service ×2), limit 10; max over 2 alternatives of requests of api-gateway; observed up to ×1; the real value may be higher |
 | INFO | PLM-A1 | visits-service | at least ×2, limit 10; max over 2 alternatives of requests of api-gateway; by failure class at visits-service: ×1 for status-409 or status-429 or status-4xx-other, ×2 for any other class; observed up to ×1; observed up to 1 try per request on api-gateway→visits-service; the real value may be higher |
 | INFO | PLM-A2a | api-gateway→customers-service (/api/customer/**) | cannot evaluate: api-gateway deadline UNKNOWN |
 | INFO | PLM-A2a | api-gateway→genai-service | cannot evaluate: api-gateway deadline UNKNOWN |
@@ -40,7 +39,6 @@ Limit: 10
 | INFO | PLM-A2b | api-gateway→vets-service | cannot evaluate: vets-service deadline UNKNOWN |
 | INFO | PLM-A2b | api-gateway→visits-service (/api/visit/**) | cannot evaluate: visits-service deadline UNKNOWN |
 | INFO | PLM-A2b | api-gateway→visits-service (GET /pets/visits) | cannot evaluate: visits-service deadline UNKNOWN |
-| INFO | PLM-A2b | genai-service→vets-service | cannot evaluate: vets-service deadline UNKNOWN |
 | INFO | PLM-A4 | api-gateway→customers-service (/api/customer/**) | no jitter |
 | INFO | PLM-A4 | api-gateway→genai-service | no jitter |
 | INFO | PLM-A4 | api-gateway→visits-service (/api/visit/**) | no jitter |
@@ -107,17 +105,6 @@ Limit: 10
 - customers-service calls in one request = 2 [OBSERVED: petclinic-traces.jsonl:31 (trace 601357719f4c770a22ddad1044a313f6, span 2b4fbd5c71f668ef)]
 - api-gateway→customers-service tries in one request of api-gateway = 2 [OBSERVED: petclinic-traces.jsonl:31 (trace 601357719f4c770a22ddad1044a313f6, span 2b4fbd5c71f668ef)]
 - **depends-on-unknown: api-gateway→customers-service (GET /owners/{ownerId}) fanout**
-
-### INFO PLM-A1 vets-service
-
-- api-gateway→vets-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15) repeats only POST (spring-petclinic-api-gateway/src/main/resources/application.yml:19 (methods)); route vets-service serves vets-service GET /vets at spring-petclinic-vets-service/src/main/java/org/springframework/samples/petclinic/vets/web/VetResource.java:44]
-- api-gateway→vets-service choice = requests of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/resources/application.yml:21: a request takes the first route whose predicates match (ADR 0012), or one request handler of api-gateway (ADR 0022)]
-- api-gateway→genai-service layer 1 (spring-cloud-gateway) totalAttempts = 2 [EXPLICIT: Retry (default-filters[1], spring-petclinic-api-gateway/src/main/resources/application.yml:15): retries 1 + 1; spring-petclinic-api-gateway/src/main/resources/application.yml:17]
-- api-gateway→genai-service choice = requests of api-gateway [EXPLICIT: spring-petclinic-api-gateway/src/main/resources/application.yml:21: a request takes the first route whose predicates match (ADR 0012), or one request handler of api-gateway (ADR 0022)]
-- genai-service→vets-service layer 1 (http-client) totalAttempts = 1 [LIBRARY_DEFAULT: @LoadBalanced WebClient (@LoadBalanced WebClient.Builder bean at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIBeanConfiguration.java:26, injected at parameter webClientBuilder at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java:44): LoadBalancer retry off; spring.cloud.loadbalancer.retry.enabled not set; spring-cloud-loadbalancer 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-commons/blob/v5.0.3/spring-cloud-commons/src/main/java/org/springframework/cloud/client/loadbalancer/reactive/ReactorLoadBalancerClientAutoConfiguration.java]
-- genai-service→vets-service fanout = UNKNOWN [UNKNOWN: found in code at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java:68; no edges-hint.yaml entry gives its fanout (ADR 0009)]
-- vets-service calls in one request = 1 [OBSERVED: petclinic-traces.jsonl:3 (trace 84538024940ac5f0e1dfc143ed4d44db, span 1ab2144d588bfd7e)]
-- **depends-on-unknown: genai-service→vets-service fanout**
 
 ### INFO PLM-A1 visits-service
 
@@ -217,13 +204,6 @@ Limit: 10
 - api-gateway→visits-service (GET /pets/visits) layer 1 (resilience4j) totalAttempts = 1 [EXPLICIT: Spring Cloud CircuitBreaker 'getOwnerDetails' (spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/boundary/web/ApiGatewayController.java:60) wraps visitsServiceClient.getVisitsForPets(owner.getPetIds()), which runs it once (SpringCloudCircuitBreakerOracleTest)]
 - api-gateway→visits-service (GET /pets/visits) layer 2 (http-client) totalAttempts = 1 [LIBRARY_DEFAULT: @LoadBalanced WebClient (@LoadBalanced WebClient.Builder bean at spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/ApiGatewayApplication.java:60, injected at parameter webClientBuilder at spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/application/VisitsServiceClient.java:38): LoadBalancer retry off; spring.cloud.loadbalancer.retry.enabled not set; spring-cloud-loadbalancer 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-commons/blob/v5.0.3/spring-cloud-commons/src/main/java/org/springframework/cloud/client/loadbalancer/reactive/ReactorLoadBalancerClientAutoConfiguration.java]
 - **depends-on-unknown: visits-service deadline**
-
-### INFO PLM-A2b genai-service→vets-service
-
-- vets-service deadline = UNKNOWN [UNKNOWN: vets-service has no edges hint; set 'deadline:' in the edges-hint.yaml of vets-service (ADR 0009)]
-- genai-service→vets-service layer 1 (http-client) perTryTimeout = unlimited [LIBRARY_DEFAULT: @LoadBalanced WebClient (@LoadBalanced WebClient.Builder bean at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIBeanConfiguration.java:26, injected at parameter webClientBuilder at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java:44): response timeout of WebClient.builder() with Reactor Netty; spring-web 7.0.2, 7.0.9 default (verified by oracle), https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/http/client/reactive/ReactorClientHttpConnector.java]
-- genai-service→vets-service layer 1 (http-client) totalAttempts = 1 [LIBRARY_DEFAULT: @LoadBalanced WebClient (@LoadBalanced WebClient.Builder bean at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIBeanConfiguration.java:26, injected at parameter webClientBuilder at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java:44): LoadBalancer retry off; spring.cloud.loadbalancer.retry.enabled not set; spring-cloud-loadbalancer 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-commons/blob/v5.0.3/spring-cloud-commons/src/main/java/org/springframework/cloud/client/loadbalancer/reactive/ReactorLoadBalancerClientAutoConfiguration.java]
-- **depends-on-unknown: vets-service deadline**
 
 ### INFO PLM-A4 api-gateway→customers-service (/api/customer/**)
 
@@ -328,7 +308,6 @@ Istio manifests: none.
 | api-gateway→visits-service | /api/visit/** | spring-cloud-gateway | spring-cloud-gateway |
 | api-gateway→visits-service | GET /pets/visits | resilience4j, http-client | resilience4j, http-client |
 | genai-service→openai | POST /v1/chat/completions | spring-ai | spring-ai |
-| genai-service→vets-service | GET /vets | resilience4j, http-client | http-client |
 
 ### Sources not read
 
@@ -375,7 +354,7 @@ Istio manifests: none.
 - genai-service: spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIDataProvider.java:44: org.springframework.samples.petclinic.genai.AIDataProvider#getAllOwners calls GET {?}/owners through RestClient with a host computed at run time (getCustomerServiceUri() + "/owners"); not an edge
 - genai-service: spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIDataProvider.java:72: org.springframework.samples.petclinic.genai.AIDataProvider#addPetToOwner calls POST {?}/owners/{ownerId}/pets through RestClient with a host computed at run time (getCustomerServiceUri() + "/owners/" + ownerId + "/pets"); not an edge
 - genai-service: spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIDataProvider.java:81: org.springframework.samples.petclinic.genai.AIDataProvider#addOwnerToPetclinic calls POST {?}/owners through RestClient with a host computed at run time (getCustomerServiceUri() + "/owners"); not an edge
+- genai-service: spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java:68: org.springframework.samples.petclinic.genai.VectorStoreController#loadVetDataToVectorStoreOnStartup calls GET /vets through WebClient on vets-service only from startup callbacks (VectorStoreController#loadVetDataToVectorStoreOnStartup at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java:49 (@EventListener on ApplicationStartedEvent)), once per start and from no request handler; not an edge (#54)
 - api-gateway: 12 client spans to 10.0.0.1:53459 counted as calls to customers-service, which served that address (first: petclinic-traces.jsonl:31 (trace 20e54e4b12442bda210185770ea44497, span a0d7867ccabd7d26); served: petclinic-traces.jsonl:8 (trace 06a051b4dc3768793a286513beed60e7, span ff1c4e34441f50c3))
 - api-gateway→genai-service: in the graph, no call in traces
 - genai-service→openai: in the graph, no call in traces
-- genai-service→vets-service: in the graph, no call in traces

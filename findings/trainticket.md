@@ -7,7 +7,7 @@ Issue #28. Testbed choice: ADR 0005 (secondary testbed). The full generated repo
 | Input | Value |
 | --- | --- |
 | FudanSELab/train-ticket | `313886e99befb94be6cd45f085c98e0019f59829` (1 Nov 2022), Spring Boot 2.x, Spring Cloud Hoxton.SR12 |
-| Plimsoll | `40205f9` (main after #46); report regenerated after #24 (A3 reads retry conditions, ADR 0014), same command |
+| Plimsoll | `40205f9` (main after #46); report regenerated after #24 (A3 reads retry conditions, ADR 0014), #55, #131, #137 and #49 (main after #148), same command |
 
 ```bash
 git clone https://github.com/FudanSELab/train-ticket.git
@@ -75,7 +75,7 @@ Checked against the TrainTicket sources and manifests at the pinned commit.
 | A2a / A2b `INFO` | correct to stay silent | No deadline is configured anywhere; the timeouts are known to be absent (#38). |
 | C1 none | correct | No Resilience4j, Spring Retry, Feign, Hystrix or other listed mechanism in the poms or the code. |
 
-**Deployment caveat.** The Istio manifests in `deployment/kubernetes-manifests/k8s-with-istio` (May 2021, images `0.0.4`) deploy the older architecture, which has no `ts-gateway-service`; there, `ts-ui-dashboard` routes requests. The gateway was added in August 2022 and is deployed by `quickstart-k8s`, which has no Istio. Plimsoll merges all manifests under the directory with all the code, so the 34 A3 findings (`INFO` since #24) describe a combination that the repository never deploys: the current gateway inside the 2021 mesh. If that gateway ran in a mesh with sidecar injection, the findings would hold. Filed as #49. Since ADR 0024 (#49 fixed, report not regenerated) a caller deployed only by a variant without Istio, as the gateway is here, gets no Istio layer.
+**Deployment caveat.** The Istio manifests in `deployment/kubernetes-manifests/k8s-with-istio` (May 2021, images `0.0.4`) deploy the older architecture, which has no `ts-gateway-service`; there, `ts-ui-dashboard` routes requests. The gateway was added in August 2022 and is deployed by `quickstart-k8s`, which has no Istio. Plimsoll merges all manifests under the directory with all the code, so the 34 A3 findings (`INFO` since #24) describe a combination that the repository never deploys: the current gateway inside the 2021 mesh. If that gateway ran in a mesh with sidecar injection, the findings would hold. Filed as #49, fixed below in [Deployment variants (#49)](#deployment-variants-49).
 
 ## Code edges (#55)
 
@@ -124,6 +124,39 @@ The 12 requests still unresolved build the URL in `if` / `else` branches (a loca
 | Edges outside the choice | correct | The 5 code edges no handler reaches are dead code: `OrderServiceImpl#queryForStationId` (order, order-other) and the preserve services' station lookups are called only from commented-out lines and tests, and `CancelServiceImpl#sendEmail` only from a commented-out line (`CancelServiceImpl.java:87`). They stay summed, as before. |
 | Still above the limit | real direction | The deep chain gateway → travel-plan → route-plan → travel / travel2 → seat → config retries ×3 per hop under the Istio default, so 17 services stay above 10 with one handler per hop. Fanout stays `UNKNOWN`, so the figures stay "at least". |
 
+## Hosts chosen in branches (#137)
+
+[ADR 0023](../docs/adr/0023-hosts-chosen-in-branches.md): a URI local assigned in its method gives one request per value when every value folds to a host, and each request handler that reaches it becomes one alternative per value (per combination, at most 16; above that the handler's branches are summed with a note). The [report](trainticket-report.md) was regenerated with the same command (before #49 below).
+
+**Result: 17 error, 244 warn, 634 info** (before: 17 error, 224 warn, 558 info). "Host computed at run time" notes went from 12 to 1: `PollThread#doPreserve` in wait-order takes the URL as a parameter.
+
+| Service | Before | After | Why |
+| --- | --- | --- | --- |
+| `ts-travel-service`, `ts-travel2-service` | ×36 / ×27 | ×54 each | route-plan's `trip_detail` and `routes` requests (`RoutePlanServiceImpl.java:249/251, 342/344`) and admin-travel's requests now reach both, one alternative per branch |
+| `ts-config-service`, `ts-order-service`, `ts-order-other-service` | ×513 | ×756 | the new travel / travel2 edges propagate; inside-payment now reaches order or order-other (`InsidePaymentServiceImpl.java:54/56`) |
+| `ts-station-service` | ×3564 | ×5265 | same |
+
+**Hand check.**
+
+| Finding | Verdict | Notes |
+| --- | --- | --- |
+| Branch edges | correct | `RoutePlanServiceImpl.java:247-252`: `requestUrl` is `""`, then `travel_service_url + …` or `travel2_service_url + …` by the trip id's first letter; two edges, one per branch, each in its own alternatives of the handlers that reach it. The same pattern at `:342/344` (`path`) and `InsidePaymentServiceImpl.java:54/56`. |
+| Rebook summed | upper bound, as designed | `RebookController#rebook` and `#payDifference` reach more than 16 combinations (four branching requests in `RebookServiceImpl`), so their branches are summed, with a note; this over-counts at rebook's callees. |
+| Figures went up | correct direction | The requests were missing edges before; with them, more paths reach travel / travel2 and everything below. |
+
+## Deployment variants (#49)
+
+[ADR 0024](../docs/adr/0024-deployment-variants.md): a directory of workload manifests is a deployment variant; it comes with Istio when an Istio manifest is in it or above it. When one variant does, a caller deployed only by variants without Istio gets no Istio layer. `quickstart-k8s` deploys from `yamls/deploy.yaml.sample`, which `hack/deploy/utils.sh` turns into the `deploy.yaml` it applies, so `.yaml.sample` files count as workload manifests for variants (#148). The [report](trainticket-report.md) was regenerated with the same command.
+
+**Result: 12 error, 159 warn, 565 info** (before: 17 error, 244 warn, 634 info). Five variants: `k8s-with-istio` (36 services of the graph, with the ingress `Gateway`), `k8s-with-jaeger` (35), `quickstart-k8s-pvc-nfs` (35), `quickstart-k8s/yamls` (42) and `old-docs/k8s` (33), the last four without an Istio manifest.
+
+| Finding | Verdict | Notes |
+| --- | --- | --- |
+| `ts-gateway-service` and `ts-food-delivery-service` get no Istio layer | correct | Their only workloads are in `quickstart-k8s/yamls/deploy.yaml.sample` (`:781`, `:737`) and `sw_deploy.yaml.sample`; no variant with Istio deploys them. Every other caller is also deployed by `k8s-with-istio` and keeps the Istio default. |
+| Every figure divided by 3 | correct for the input | The gateway's ×3 is gone from every path: station-service at least ×5265 → ×1755, route-plan ×9 → ×3. |
+| 34 A3 `INFO` gone | correct | They were the gateway's POST routes under the Istio default (A3 `INFO` 97 → 63). |
+| Still mixed | limitation | The code edges between other services still get the 2021 mesh's default, although the current code is deployed by `quickstart-k8s`, without Istio. Only the services that no variant with Istio deploys leave the mesh; choosing one variant (`--manifests`) was considered and left out of ADR 0024. |
+
 ## Gaps (false negatives)
 
 | Gap | Where in TrainTicket | Follow-up |
@@ -132,10 +165,11 @@ The 12 requests still unresolved build the URL in `if` / `else` branches (a loca
 | A1 sums code edges of different request handlers | travel-plan → route-plan from three handlers | #131 (fixed by ADR 0022) |
 | Ribbon retries of `@LoadBalanced` RestTemplate | every code edge's http-client layer is `UNKNOWN` | #51, #130 |
 | Version of the libraries | Gateway 2.2.x (Hoxton) and Istio `v1alpha3`, while the KB covers Gateway 5.0.0 and Istio 1.31 | #51 |
+| Manifests of several deployments mixed | `k8s-with-istio` (2021) and `quickstart-k8s` (2022) | #49 (fixed for services no variant with Istio deploys) |
 | Modules that are not services | `old-docs/Json2Shiviz`, `old-docs/Lib/ms-monitoring-core`, `ts-common` (a library); since #50 directories with code and no Spring Boot application, hint or config file are notes | #50 (fixed) |
 
 ## Takeaways
 
 - The Istio collector works end to end on real manifests. It skips gateway-bound VirtualServices, notes namespace-less short hosts and routes no edge calls, and applies the sourced mesh default everywhere else.
 - The run found a real collector bug (placeholders in route URIs, #46), now fixed, and an A1 modelling flaw with alternative routes (#48), now fixed by ADR 0012.
-- The largest risk on a real repository is not the math but the input: several deployment variants in one repository (#49), and library versions other than the ones the KB was checked against (#51).
+- The largest risk on a real repository is not the math but the input: several deployment variants in one repository (#49, partly addressed by ADR 0024), and library versions other than the ones the KB was checked against (#51).
