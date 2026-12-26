@@ -46,6 +46,10 @@
         <targetPath>kb/defaults</targetPath>
       </resource>
       <resource>
+        <directory>${project.basedir}/../kb/versions</directory>
+        <targetPath>kb/versions</targetPath>
+      </resource>
+      <resource>
         <directory>${project.basedir}/../kb/detectors</directory>
         <targetPath>kb/detectors</targetPath>
       </resource>
