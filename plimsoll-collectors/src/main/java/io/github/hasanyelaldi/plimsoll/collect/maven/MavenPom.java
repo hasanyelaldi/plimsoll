@@ -1,4 +1,4 @@
-package io.github.hasanyelaldi.plimsoll.collect.springai;
+package io.github.hasanyelaldi.plimsoll.collect.maven;
 
 import io.github.hasanyelaldi.plimsoll.io.InvalidSpecException;
 import java.io.IOException;
@@ -21,22 +21,25 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
 /**
- * The parts of a {@code pom.xml} the Spring AI collector needs, with line numbers: properties, direct dependencies
- * and dependency-management entries. Properties resolve through this POM and its parent at the default relative
+ * The parts of a {@code pom.xml} the collectors need to read library versions, with line numbers: its own artifact id,
+ * the {@code <parent>} it names, properties, direct dependencies and dependency-management entries. Properties resolve through this POM and its parent at the default relative
  * path ({@code ../pom.xml}); nothing is downloaded.
+ *
+ * @param declaredParent what {@code <parent>} names, or null; {@code parent} is the POM at {@code ../pom.xml}, which
+ *                       need not be the same one
  */
-record MavenPom(String file, Map<String, Value> properties, List<Dependency> dependencies,
-        List<Dependency> managed, MavenPom parent) {
+public record MavenPom(String file, String artifactId, Dependency declaredParent, Map<String, Value> properties,
+        List<Dependency> dependencies, List<Dependency> managed, MavenPom parent) {
 
-    record Value(String text, String evidence) {}
+    public record Value(String text, String evidence) {}
 
     /** @param version null when the POM gives none */
-    record Dependency(String groupId, String artifactId, String version, String scope, String evidence) {}
+    public record Dependency(String groupId, String artifactId, String version, String scope, String evidence) {}
 
     private static final Pattern PROPERTY = Pattern.compile("\\$\\{([^}]+)}");
 
     /** @return empty when the module has no {@code pom.xml} */
-    static Optional<MavenPom> read(Path root, Path module) {
+    public static Optional<MavenPom> read(Path root, Path module) {
         Path pom = module.resolve("pom.xml");
         if (!Files.isRegularFile(pom)) {
             return Optional.empty();
@@ -48,7 +51,7 @@ record MavenPom(String file, Map<String, Value> properties, List<Dependency> dep
     }
 
     /** The value of {@code text} with {@code ${...}} replaced, and the evidence of each property used. */
-    Optional<Value> resolve(String text, String evidence) {
+    public Optional<Value> resolve(String text, String evidence) {
         if (text == null) {
             return Optional.empty();
         }
@@ -76,7 +79,7 @@ record MavenPom(String file, Map<String, Value> properties, List<Dependency> dep
     }
 
     /** The dependency-management entries of this POM, then of its parent. */
-    List<MavenPom> lineage() {
+    public List<MavenPom> lineage() {
         List<MavenPom> out = new ArrayList<>();
         for (MavenPom p = this; p != null; p = p.parent()) {
             out.add(p);
@@ -89,6 +92,9 @@ record MavenPom(String file, Map<String, Value> properties, List<Dependency> dep
         Map<String, Value> properties = new LinkedHashMap<>();
         List<Dependency> dependencies = new ArrayList<>();
         List<Dependency> managed = new ArrayList<>();
+        Map<String, String> parentFields = new LinkedHashMap<>();
+        int parentLine = 0;
+        String artifactId = null;
         XMLInputFactory factory = XMLInputFactory.newFactory();
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
@@ -106,6 +112,15 @@ record MavenPom(String file, Map<String, Value> properties, List<Dependency> dep
                             || where.equals("project/dependencyManagement/dependencies/dependency")) {
                         fields = new LinkedHashMap<>();
                         dependencyLine = x.getLocation().getLineNumber();
+                    } else if (where.equals("project/parent")) {
+                        parentLine = x.getLocation().getLineNumber();
+                    } else if (where.equals("project/parent/groupId") || where.equals("project/parent/artifactId")
+                            || where.equals("project/parent/version")) {
+                        parentFields.put(x.getLocalName(), x.getElementText().strip());
+                        path.removeLast();
+                    } else if (where.equals("project/artifactId")) {
+                        artifactId = x.getElementText().strip();
+                        path.removeLast();
                     } else if (path.size() == 3 && where.startsWith("project/properties/")) {
                         int line = x.getLocation().getLineNumber();
                         properties.put(x.getLocalName(), new Value(x.getElementText().strip(), file + ":" + line));
@@ -130,6 +145,8 @@ record MavenPom(String file, Map<String, Value> properties, List<Dependency> dep
         } catch (IOException | XMLStreamException e) {
             throw new InvalidSpecException(file + ": cannot read pom.xml: " + e.getMessage(), e);
         }
-        return new MavenPom(file, properties, dependencies, managed, parent);
+        Dependency declaredParent = parentFields.isEmpty() ? null : new Dependency(parentFields.get("groupId"),
+                parentFields.get("artifactId"), parentFields.get("version"), null, file + ":" + parentLine);
+        return new MavenPom(file, artifactId, declaredParent, properties, dependencies, managed, parent);
     }
 }
