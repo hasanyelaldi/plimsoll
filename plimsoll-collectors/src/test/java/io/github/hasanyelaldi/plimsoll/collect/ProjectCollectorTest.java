@@ -11,6 +11,7 @@ import io.github.hasanyelaldi.plimsoll.model.Detection;
 import io.github.hasanyelaldi.plimsoll.model.Edge;
 import io.github.hasanyelaldi.plimsoll.model.Layer;
 import io.github.hasanyelaldi.plimsoll.model.Service;
+import io.github.hasanyelaldi.plimsoll.model.ServiceGraph;
 import io.github.hasanyelaldi.plimsoll.model.UnreadSource;
 import io.github.hasanyelaldi.plimsoll.model.Source;
 import io.github.hasanyelaldi.plimsoll.model.Val;
@@ -360,6 +361,48 @@ class ProjectCollectorTest {
                 "ts-common: not a service module: src/main/java with no Spring Boot application "
                         + "(@SpringBootApplication, SpringApplication.run), no edges-hint.yaml and no Spring "
                         + "configuration file (#50)");
+    }
+
+    /** A POM that manages Spring Cloud at {@code train}. */
+    private static String springCloud(String train) {
+        return """
+                <project><dependencyManagement><dependencies>
+                <dependency><groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId><version>%s</version></dependency>
+                </dependencies></dependencyManagement></project>
+                """.formatted(train);
+    }
+
+    @Test
+    void defaultsCheckedOnAnotherVersionThanTheProjectUsesSaySoInTheirEvidenceAndOneNote() throws IOException { // #51
+        petclinic();
+        ServiceGraph before = ProjectCollector.collect(dir).graph();
+        write("api-gateway/pom.xml", springCloud("Hoxton.SR12"));
+        write("vets-service/pom.xml", springCloud("Hoxton.SR12")); // no edges from it, so no note
+        ProjectCollector.Result r = ProjectCollector.collect(dir);
+
+        String uses = "the project uses spring-cloud-gateway 2.2, api-gateway/pom.xml:2 "
+                + "(spring-cloud-dependencies Hoxton.SR12)";
+        assertThat(r.notes()).filteredOn(n -> n.contains("(#51)")).contains("api-gateway: spring-cloud-gateway "
+                + "defaults were checked on 5.0; " + uses + ", where they may differ (#51)")
+                .allMatch(n -> n.startsWith("api-gateway: "));
+        assertThat(r.graph().edges()).allSatisfy(e -> assertThat(e.layers().get(0).toString()).contains(uses));
+        assertThat(r.graph().edges()).extracting(e -> e.layers().get(0).retry().totalAttempts().value())
+                .isEqualTo(before.edges().stream().map(e -> e.layers().get(0).retry().totalAttempts().value()).toList());
+    }
+
+    @Test
+    void defaultsCheckedOnTheVersionTheProjectUsesSayNothing() throws IOException { // #51
+        petclinic();
+        write("api-gateway/pom.xml", springCloud("2025.1.6"));
+        ProjectCollector.Result r = ProjectCollector.collect(dir);
+
+        assertThat(r.notes()).noneMatch(n -> n.contains("spring-cloud-gateway defaults were checked"));
+        assertThat(r.graph().toString()).doesNotContain("the project uses spring-cloud-gateway");
+        // the same release train brings Resilience4j 2.3
+        assertThat(r.notes()).anyMatch(n -> n.startsWith(
+                "api-gateway: resilience4j-circuitbreaker defaults were checked on 2.4; the project uses "
+                        + "resilience4j-circuitbreaker 2.3, "));
     }
 
     @Test

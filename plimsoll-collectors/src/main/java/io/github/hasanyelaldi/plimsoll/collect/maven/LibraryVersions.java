@@ -14,9 +14,11 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -89,7 +91,7 @@ public final class LibraryVersions {
     /** {@code <bom> <line> <component>} to its versions. */
     private static final Map<String, List<String>> BOMS = table();
 
-    private final Map<String, Found> byLibrary;
+    private final TreeMap<String, Found> byLibrary;
 
     private LibraryVersions(Map<String, Found> byLibrary) {
         this.byLibrary = new TreeMap<>(byLibrary);
@@ -98,6 +100,11 @@ public final class LibraryVersions {
     /** @param library a library of {@code kb/defaults} */
     public Optional<Found> of(String library) {
         return Optional.ofNullable(byLibrary.get(library));
+    }
+
+    /** The libraries with a known version, sorted. */
+    public Set<String> libraries() {
+        return Collections.unmodifiableSet(byLibrary.keySet());
     }
 
     public static LibraryVersions read(Path root, Path module) {

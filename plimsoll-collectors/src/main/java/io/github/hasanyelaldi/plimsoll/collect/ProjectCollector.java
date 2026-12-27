@@ -20,6 +20,8 @@ import io.github.hasanyelaldi.plimsoll.collect.istio.IstioCollector;
 import io.github.hasanyelaldi.plimsoll.collect.istio.IstioCollector.Kind;
 import io.github.hasanyelaldi.plimsoll.collect.istio.IstioCollector.Route;
 import io.github.hasanyelaldi.plimsoll.collect.kb.DefaultsKb;
+import io.github.hasanyelaldi.plimsoll.collect.kb.DefaultsKb.OtherVersion;
+import io.github.hasanyelaldi.plimsoll.collect.maven.LibraryVersions;
 import io.github.hasanyelaldi.plimsoll.collect.resilience4j.EdgesHint;
 import io.github.hasanyelaldi.plimsoll.collect.resilience4j.Resilience4jCollector;
 import io.github.hasanyelaldi.plimsoll.collect.spring.RequestMappingScanner;
@@ -243,6 +245,10 @@ public final class ProjectCollector {
                     u.evidence())));
         }
 
+        // defaults checked on another version than the module declares say so (#51, ADR 0025)
+        Map<String, DefaultsKb> defaults = new TreeMap<>();
+        modules.forEach((name, m) -> defaults.put(name, kb.forProject(LibraryVersions.read(root, m.root()))));
+
         // Spring AI (#19, ADR 0019): edges to external providers, outside the HTTP client and Istio layers
         List<Edge> externalEdges = new ArrayList<>();
         Set<String> external = new TreeSet<>();
@@ -262,33 +268,34 @@ public final class ProjectCollector {
         List<EdgesHint> hints = new ArrayList<>();
         List<GatewayCollector.Result> gateways = new ArrayList<>();
         for (Module m : sortedByPath(modules)) {
+            DefaultsKb own = defaults.get(m.name());
             if (m.hint() != null) {
                 hints.add(m.hint());
-                Resilience4jCollector.Result r4j = Resilience4jCollector.collect(root, m.root(), m.props(), m.hint(), kb);
+                Resilience4jCollector.Result r4j = Resilience4jCollector.collect(root, m.root(), m.props(), m.hint(), own);
                 edges.addAll(r4j.edges());
                 r4j.edges().forEach(e -> searched.add(List.of("resilience4j", "http-client")));
                 r4j.notes().forEach(n -> notes.add(m.name() + ": " + n));
                 r4j.unmapped().forEach(u -> notes.add(m.name() + ": " + u + " is annotated but no "
                         + EDGES_HINT + " entry names it; not analysed"));
-                HttpClientCollector.Result http = HttpClientCollector.collect(m.props(), m.hint(), kb);
+                HttpClientCollector.Result http = HttpClientCollector.collect(m.props(), m.hint(), own);
                 httpLayers.putAll(http.layers());
                 http.notes().forEach(n -> notes.add(m.name() + ": " + n));
             }
             Customizations customizations =
-                    CustomizerScanner.scan(root, m.root().resolve("src/main/java"), kb).get(Factory.REACTIVE);
+                    CustomizerScanner.scan(root, m.root().resolve("src/main/java"), own).get(Factory.REACTIVE);
             if (GatewayCollector.configuresGateway(m.props())) {
                 GatewayCollector.Result gateway = GatewayCollector.collect(m.props(), m.name(), served, m.hint(),
-                        customizations, kb);
+                        customizations, own);
                 gateways.add(gateway);
                 edges.addAll(gateway.edges());
                 gateway.edges().forEach(e -> searched.add(List.of("spring-cloud-gateway")));
                 gateway.notes().forEach(n -> notes.add(m.name() + ": " + n));
             }
             WrappedCalls wrapped = new WrappedCalls(BreakerCallScanner.scan(root, m.root().resolve("src/main/java")),
-                    SpringCloudCircuitBreakers.of(m.props(), customizations, kb), kb);
+                    SpringCloudCircuitBreakers.of(m.props(), customizations, own), own);
             HttpClientCollector.Discovered found = HttpClientCollector.discover(m.name(),
                     ClientCallScanner.scan(root, m.root().resolve("src/main/java")), modules.keySet(), m.hint(),
-                    m.props(), kb, wrapped::layersFor, springRetry(root, m.root()));
+                    m.props(), own, wrapped::layersFor, springRetry(root, m.root()));
             wrapped.notes().forEach(n -> notes.add(m.name() + ": " + n));
             edges.addAll(found.edges());
             // code-found edges are searched for Spring Cloud CircuitBreaker runs too (#18)
@@ -344,6 +351,7 @@ public final class ProjectCollector {
         List<Edge> allEdges = new ArrayList<>(assembled.edges());
         allEdges.addAll(externalEdges);
         externalEdges.forEach(e -> searched.add(List.of(SpringAiCollector.KIND)));
+        defaults.forEach((name, own) -> notes.addAll(otherVersions(name, own.otherVersions(), allEdges)));
         if (mesh && !externalEdges.isEmpty()) {
             notes.add("edges to external callees (" + String.join(", ", external) + ") get no Istio layer: the "
                     + "Istio manifests describe the services of the mesh (ADR 0019)");
@@ -360,6 +368,15 @@ public final class ProjectCollector {
                 unread.stream().sorted(UnreadSource.ORDER).distinct().toList());
         return new Run(new Result(services.graph(), notes.stream().sorted().distinct().toList(),
                 detections.stream().sorted(Detection.ORDER).distinct().toList(), coverage), declaredProps);
+    }
+
+    /** One note per library whose defaults, checked on another version, are in the edges from {@code service}. */
+    private static List<String> otherVersions(String service, List<OtherVersion> libraries, List<Edge> edges) {
+        String used = edges.stream().filter(e -> e.from().equals(service)).map(Edge::toString)
+                .collect(Collectors.joining("\n"));
+        return libraries.stream().filter(o -> used.contains(o.projectUses()))
+                .map(o -> service + ": " + o.library() + " defaults were checked on " + o.checkedOn() + "; "
+                        + o.projectUses() + ", where they may differ (#51)").toList();
     }
 
     /** Every service of the graph, with the files of its module that were read; none when it has no module. */
