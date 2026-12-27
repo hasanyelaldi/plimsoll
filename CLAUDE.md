@@ -50,8 +50,9 @@ plimsoll-collectors/  read real config into the model: Spring Boot properties, R
 plimsoll-cli/     picocli entry point: `plimsoll analyze <spec-or-dir>` (a directory is collected; a Coverage section lists the files read per service, the layer kinds searched and found per edge, and the configuration it did not read (config imports and config server, profile documents and activations, other config files, placeholders under collected prefixes) under Sources not read; then collector notes sorted in a Notes section; several repositories are analysed by checking them out side by side under one directory, ADR 0010)
 examples/         hand-written specs; checkout.yaml is the canonical demo and acceptance test
 findings/         runs on real testbeds (pinned commit, generated report, hand check, gaps); petclinic.md for #9, trainticket.md for #28
-docs/adr/         decisions in MADR format (0001–0024 below)
+docs/adr/         decisions in MADR format (0001–0025 below)
 kb/defaults/      library defaults knowledge base, one YAML file per library
+kb/versions/      library versions each Spring Cloud and Spring Boot line brings (ADR 0025); read by `LibraryVersions` in `…collect.maven`
 kb/detectors/     patterns of mechanisms no collector models (PLM-C1); `Detector` in `…collect.detect`
 ```
 
@@ -163,9 +164,9 @@ After the findings, a Coverage section says `Source: hand-written spec; every la
 - Oracle tests live in `plimsoll-core/src/test/java/.../oracle`. They run real Resilience4j with a failing supplier and count calls; use a fake clock or zero waits, never real sleeps.
 - No network, no LLM, no sleeping in tests.
 
-## Current milestone: v0.5
+## Current milestone: v0.6
 
-v0.1.0 was released on 8 Nov 2026. v0.2 brought Plimsoll in CI (SARIF #75, GitHub Action #76); its remaining issues (#26, #40) stay parked. v0.3 brought OpenTelemetry trace ingestion (#114, ADR 0020), v0.4 counted tries that never reached the callee (#119, ADR 0021) and dropped database and broker spans as calls (#120). v0.5 is collector accuracy on real repositories, starting with #50 (directories that are not services). [v0.5 milestone](https://github.com/hasanyelaldi/plimsoll/milestone/5).
+v0.1.0 was released on 8 Nov 2026. v0.2 brought Plimsoll in CI (SARIF #75, GitHub Action #76); its remaining issues (#26, #40) stay parked. v0.3 brought OpenTelemetry trace ingestion (#114, ADR 0020), v0.4 counted tries that never reached the callee (#119, ADR 0021) and dropped database and broker spans as calls (#120). v0.5 was collector accuracy on real repositories (ADRs 0022–0024). v0.6 starts with #51: say when a default was checked against another library version than the project uses. [v0.6 milestone](https://github.com/hasanyelaldi/plimsoll/milestone/6).
 
 Out of scope until the maintainer says otherwise: the LLM layer, an HTML report, Linkerd, queue consumers, cloud SDKs, the dynamic fault-injection harness, performance what-if (module 2).
 
@@ -216,6 +217,7 @@ Seed entries, all `verified_by: none` until checked against primary sources:
 - 0022 Request handlers as alternatives (#131): `Edge.alternatives` groups the edges of a choice; A1 takes the max over alternatives of the sum within each; a module's request handlers (`@*Mapping` methods) and a name-based call graph place code edges in the alternatives of `requests of <service>`, a gateway's routes join that choice (#58); edges no handler reaches are summed as before.
 - 0023 Hosts chosen in branches (#137): a URI local assigned in its method gives one request per value (initializer unless `""`/`null`, each assignment) when every value folds to a host; each handler reaching it becomes one alternative per value (per combination, at most 16, else summed with a note); no handler: choice `branches at <file:line>`.
 - 0024 Deployment variants (#49): a directory of workload manifests is a variant, with Istio when an Istio manifest is in it or above; when one variant has Istio, a caller deployed only by variants without it gets no Istio layer (note); a service with no workload manifest, or Istio manifests apart from every workload, change nothing; data plane labels (ADR 0017) take precedence.
+- 0025 Library versions (#51): `LibraryVersions` reads the versions a Maven module declares (own version, management, then Spring Cloud / Spring Boot line via `kb/versions/boms.yaml`); a default checked on another major.minor stays `LIBRARY_DEFAULT`, its evidence and one note per service and library say so; no readable version, no claim.
 
 ## Related work (cite it, do not duplicate it)
 
