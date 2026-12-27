@@ -37,7 +37,11 @@ Resilience4j 2.3.0, while the knowledge base was checked on 2.4.0.
 
 ## Consequences
 
-- Part 1 reads the versions; part 2 marks the defaults and adds the notes.
+- The note appears only when a marked default is in an edge from the service.
+- A release line may bring several versions of a library (Resilience4j 2.1 and 2.2 in Spring Cloud 2023.0). A default is
+  marked only when none of them was checked.
+- The POM line is a `file:line` in the evidence, so in SARIF it can be a related location, or the primary one when no
+  earlier value of the finding has a location (ADR 0013).
 - Not covered: Gradle builds, version catalogs, a parent POM elsewhere than `../pom.xml`, and versions a transitive
   dependency brings. Istio and Envoy have no version in the manifests: `apiVersion: networking.istio.io/v1alpha3` does
   not say which Istio runs.

@@ -8,9 +8,11 @@ the report format and the rules.
 
 ### Collectors
 
-- The library versions a Maven module declares are read (ADR 0025, #51, part 1): `LibraryVersions` takes them from the
-  module's POM and its parent, and from the Spring Cloud release train or Spring Boot version through the new
-  `kb/versions/boms.yaml`. Reports do not change yet.
+- A library default checked on another major.minor version than the project uses says so (ADR 0025, #51): its evidence
+  names the project's version and the POM line, and a note per service and library appears when such a default is in the
+  service's edges. The value stays `LIBRARY_DEFAULT`; figures and severities do not change.
+- The versions come from the Maven module's POM and its parent, and from the Spring Cloud release train or Spring Boot
+  version through the new `kb/versions/boms.yaml`. Gradle builds and Istio have no readable version, so nothing is said.
 
 ## [0.5.0] - 2026-12-22
 
