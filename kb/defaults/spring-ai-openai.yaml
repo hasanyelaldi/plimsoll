@@ -1,0 +1,142 @@
+# Spring AI's OpenAI chat model on the OpenAI Java SDK, 2.0.0-M5 and later (#108). Before, it retried with Spring AI's
+# RetryTemplate: spring-ai.yaml. Spring AI builds the SDK client from spring.ai.openai.chat.* and spring.ai.openai.*;
+# spring.ai.retry.* and the deprecated spring.ai.openai.chat.options.{max-retries,timeout} do not reach it.
+# verified_by: oracle -> plimsoll-collectors/src/test/java/io/github/hasanyelaldi/plimsoll/collect/oracle/SpringAiOpenAiSdkOracleTest.java
+#   run against Spring AI 2.0.3 with openai-java 4.101.0
+# The other releases were compared with it by reading their sources at each tag (chat model, OpenAiSetup, the property
+# classes) and RetryingHttpClient at the SDK versions 4.28.0, 4.39.1, 4.49.0, 4.80.0 and 4.101.0: the same count,
+# conditions and back-off. A Retry-After(-Ms) header of the response replaces the back-off (at most 8 s in 4.101.0, no
+# limit up to 4.49.0), and X-Should-Retry: true or false decides instead of the status.
+
+- library: spring-ai-openai
+  versions: "2.0.0-M5 - 2.1.1"
+  parameter: sdk-versions
+  value: 2.0.0-M5,2.0.0-M6,2.0.0-M7,2.0.0-M8,2.0.0-RC1,2.0.0-RC2,2.0.0,2.0.1,2.0.2,2.0.3,2.0.4,2.1.0-M1,2.1.0-RC1,2.1.0-RC2,2.1.0,2.1.1
+  unit: versions
+  source: https://github.com/spring-projects/spring-ai/blob/v2.0.3/models/spring-ai-openai/src/main/java/org/springframework/ai/openai/OpenAiChatModel.java
+  verified_by: source
+
+# 2.0.1 sends the chat options' timeout with every request, and that is 60 s when nothing sets it on the options, so
+# the configured timeout never applies (restored in 2.0.2).
+
+- library: spring-ai-openai
+  versions: "2.0.1"
+  parameter: timeout-ignored-versions
+  value: 2.0.1
+  unit: versions
+  source: https://github.com/spring-projects/spring-ai/blob/v2.0.1/models/spring-ai-openai/src/main/java/org/springframework/ai/openai/AbstractOpenAiOptions.java
+  verified_by: source
+
+# Up to 2.0.0 a chat timeout of 60 s counts as not set, as a chat max-retries of 3 does in every version.
+
+- library: spring-ai-openai
+  versions: "2.0.0-M5 - 2.0.0"
+  parameter: timeout-default-is-unset-versions
+  value: 2.0.0-M5,2.0.0-M6,2.0.0-M7,2.0.0-M8,2.0.0-RC1,2.0.0-RC2,2.0.0
+  unit: versions
+  source: https://github.com/spring-projects/spring-ai/blob/v2.0.0/auto-configurations/models/spring-ai-autoconfigure-model-openai/src/main/java/org/springframework/ai/model/openai/autoconfigure/OpenAiAutoConfigurationUtil.java
+  verified_by: source
+
+- library: spring-ai-openai
+  versions: "2.0.3"
+  parameter: completions-path
+  value: /v1/chat/completions
+  unit: path
+  source: https://github.com/spring-projects/spring-ai/blob/v2.0.3/models/spring-ai-openai/src/main/java/org/springframework/ai/openai/setup/OpenAiSetup.java
+  verified_by: oracle
+
+- library: spring-ai-openai
+  versions: "2.0.3"
+  parameter: max-retries
+  value: 3 # 4 tries; the SDK's own default is 2
+  unit: attempts-retries-only
+  source: https://github.com/spring-projects/spring-ai/blob/v2.0.3/auto-configurations/models/spring-ai-autoconfigure-model-openai/src/main/java/org/springframework/ai/model/openai/autoconfigure/AbstractOpenAiProperties.java
+  verified_by: oracle
+
+- library: spring-ai-openai
+  versions: "2.0.3"
+  parameter: timeout
+  value: 60s # of each try: OkHttp's call timeout
+  unit: duration
+  source: https://github.com/spring-projects/spring-ai/blob/v2.0.3/auto-configurations/models/spring-ai-autoconfigure-model-openai/src/main/java/org/springframework/ai/model/openai/autoconfigure/AbstractOpenAiProperties.java
+  verified_by: oracle
+
+- library: spring-ai-openai
+  versions: "2.0.3"
+  parameter: overall-timeout
+  value: unlimited # nothing bounds the tries together
+  unit: duration
+  source: https://github.com/openai/openai-java/blob/v4.101.0/openai-java-core/src/main/kotlin/com/openai/core/http/RetryingHttpClient.kt
+  verified_by: source
+
+- library: spring-ai-openai
+  versions: "2.0.3"
+  parameter: backoff.initial
+  value: 500ms
+  unit: duration
+  source: https://github.com/openai/openai-java/blob/v4.101.0/openai-java-core/src/main/kotlin/com/openai/core/http/RetryingHttpClient.kt
+  verified_by: oracle
+
+- library: spring-ai-openai
+  versions: "2.0.3"
+  parameter: backoff.multiplier
+  value: 2
+  unit: multiplier
+  source: https://github.com/openai/openai-java/blob/v4.101.0/openai-java-core/src/main/kotlin/com/openai/core/http/RetryingHttpClient.kt
+  verified_by: oracle
+
+- library: spring-ai-openai
+  versions: "2.0.3"
+  parameter: backoff.max
+  value: 8s
+  unit: duration
+  source: https://github.com/openai/openai-java/blob/v4.101.0/openai-java-core/src/main/kotlin/com/openai/core/http/RetryingHttpClient.kt
+  verified_by: oracle
+
+- library: spring-ai-openai
+  versions: "2.0.3"
+  parameter: jitter
+  value: true # up to a quarter less
+  unit: boolean
+  source: https://github.com/openai/openai-java/blob/v4.101.0/openai-java-core/src/main/kotlin/com/openai/core/http/RetryingHttpClient.kt
+  verified_by: oracle
+
+- library: spring-ai-openai
+  versions: "2.0.3"
+  parameter: retryOn.OpenAIIoException
+  value: not-sent,reset,timeout # wraps every IOException of the exchange
+  unit: failure-classes
+  source: https://github.com/spring-projects/spring-ai/blob/v2.0.3/models/spring-ai-openai/src/main/java/org/springframework/ai/openai/http/okhttp/SpringAiOpenAiHttpClient.java
+  verified_by: source
+
+- library: spring-ai-openai
+  versions: "2.0.3"
+  parameter: retryOn.5xx
+  value: status-500,status-502,status-503,status-504,status-5xx-other
+  unit: failure-classes
+  source: https://github.com/openai/openai-java/blob/v4.101.0/openai-java-core/src/main/kotlin/com/openai/core/http/RetryingHttpClient.kt
+  verified_by: oracle
+
+- library: spring-ai-openai
+  versions: "2.0.3"
+  parameter: givesUpAs.not-sent
+  value: not-sent # the last error is thrown as it is
+  unit: failure-classes
+  source: https://github.com/openai/openai-java/blob/v4.101.0/openai-java-core/src/main/kotlin/com/openai/core/http/RetryingHttpClient.kt
+  verified_by: oracle
+
+- library: spring-ai-openai
+  versions: "2.0.3"
+  parameter: givesUpAs.reset
+  value: reset
+  unit: failure-classes
+  source: https://github.com/openai/openai-java/blob/v4.101.0/openai-java-core/src/main/kotlin/com/openai/core/http/RetryingHttpClient.kt
+  verified_by: oracle
+
+- library: spring-ai-openai
+  versions: "2.0.3"
+  parameter: givesUpAs.timeout
+  value: timeout
+  unit: failure-classes
+  source: https://github.com/openai/openai-java/blob/v4.101.0/openai-java-core/src/main/kotlin/com/openai/core/http/RetryingHttpClient.kt
+  verified_by: oracle

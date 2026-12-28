@@ -108,7 +108,7 @@
 
 # OpenAI chat model. 2.0.0-M1 to 2.0.0-M4: OpenAiChatModel.call runs the RestClient call to the provider through
 # the RetryTemplate bean (RetryUtils.execute in internalCall); stream() does not retry. From 2.0.0-M5 on, the
-# OpenAI module uses the OpenAI Java SDK, which has retries of its own: not modelled.
+# OpenAI module uses the OpenAI Java SDK, which has retries of its own: spring-ai-openai.yaml.
 - library: spring-ai
   versions: "2.0.0-M1 - 2.0.0-M4"
   parameter: openai.retry-template-versions

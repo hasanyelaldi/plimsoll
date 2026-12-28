@@ -175,12 +175,12 @@ class SpringAiCollectorTest {
                 + "model starter spring-ai-starter-model-anthropic: its calls to the provider are not modelled (#19 "
                 + "models spring-ai-starter-model-openai)"));
 
-        SpringAiCollector.Result sdk = collect(pom("spring-ai-starter-model-openai",
-                BOM.replace("${spring-ai.version}", "2.0.0-M5")), null);
-        assertThat(sdk.edges()).isEmpty();
-        assertThat(sdk.notes()).singleElement().satisfies(n -> assertThat(n)
-                .startsWith("genai/pom.xml:4: Spring AI 2.0.0-M5 (genai/pom.xml:11)")
-                .contains("OpenAI Java SDK"));
+        SpringAiCollector.Result old = collect(pom("spring-ai-starter-model-openai",
+                BOM.replace("${spring-ai.version}", "1.1.8")), null);
+        assertThat(old.edges()).isEmpty();
+        assertThat(old.notes()).singleElement().satisfies(n -> assertThat(n)
+                .startsWith("genai/pom.xml:4: Spring AI 1.1.8 (genai/pom.xml:11)")
+                .contains("not verified for this version"));
 
         SpringAiCollector.Result noVersion = collect(pom("spring-ai-starter-model-openai", ""), null);
         assertThat(noVersion.edges()).isEmpty();
@@ -196,5 +196,100 @@ class SpringAiCollectorTest {
         SpringAiCollector.Result r = collect("<project><dependencies/></project>", null);
         assertThat(r.edges()).isEmpty();
         assertThat(r.notes()).isEmpty();
+    }
+
+    // ---- #108: the OpenAI Java SDK, 2.0.0-M5 and later ------------------------------------
+
+    private SpringAiCollector.Result sdk(String version, String yaml) throws IOException {
+        return collect(pom("spring-ai-starter-model-openai", BOM.replace("${spring-ai.version}", version)), yaml);
+    }
+
+    private static Layer only(SpringAiCollector.Result r) {
+        return r.edges().get(0).layers().get(0);
+    }
+
+    @Test
+    void fromM5OnTheSdkClientGivesFourTriesOfSixtySecondsWithJitteredBackoff() throws IOException {
+        for (String version : new String[] {"2.0.0-M5", "2.0.0", "2.0.3", "2.1.1"}) {
+            SpringAiCollector.Result r = sdk(version, null);
+            assertThat(r.modelled()).isTrue();
+            assertThat(r.external()).containsExactly("openai");
+            assertThat(r.edges().get(0).operation()).isEqualTo("POST /v1/chat/completions");
+            Layer layer = only(r);
+            RetryPolicy p = layer.retry();
+            assertThat(layer.kind()).isEqualTo("spring-ai");
+            assertThat(p.totalAttempts().value()).isEqualTo(4);
+            assertThat(p.totalAttempts().source()).isEqualTo(Source.LIBRARY_DEFAULT);
+            assertThat(p.totalAttempts().evidence()).startsWith("max-retries not set in spring.ai.openai.chat or "
+                    + "spring.ai.openai; Spring AI " + version + " (genai/pom.xml:11)");
+            assertThat(p.perTryTimeout().value()).isEqualTo(Duration.ofSeconds(60));
+            assertThat(p.initialBackoff().value()).isEqualTo(Duration.ofMillis(500));
+            assertThat(p.multiplier().value()).isEqualTo(2.0);
+            assertThat(p.maxBackoff().value()).isEqualTo(Duration.ofSeconds(8));
+            assertThat(p.jitter().value()).isTrue();
+            assertThat(layer.overallTimeout().value()).isEqualTo(Durations.UNLIMITED);
+            assertThat(layer.conditions().retried().value()).containsExactlyInAnyOrder(FailureClass.values());
+            assertThat(layer.conditions().givesUpAs().isKnown()).isTrue();
+            assertThat(r.notes()).singleElement().satisfies(n -> assertThat(n)
+                    .startsWith("genai→openai: Spring AI " + version + " (").contains("OpenAI Java SDK retries"));
+        }
+    }
+
+    @Test
+    void theChatPropertyWinsOverTheCommonOneUnlessItEqualsTheDefault() throws IOException {
+        String yml = "genai/src/main/resources/application.yml";
+        RetryPolicy p = only(sdk("2.0.3", """
+                spring.ai.openai.max-retries: 1
+                spring.ai.openai.timeout: 5s
+                spring.ai.openai.chat.max-retries: 5
+                spring.ai.openai.chat.timeout: 9s
+                """)).retry();
+        assertThat(p.totalAttempts()).isEqualTo(Val.explicit(6, yml + ":3 (max-retries 5 + 1: it counts retries only)"));
+        assertThat(p.perTryTimeout()).isEqualTo(Val.explicit(Duration.ofSeconds(9), yml + ":4"));
+
+        String defaults = """
+                spring.ai.openai.max-retries: 1
+                spring.ai.openai.timeout: 5s
+                spring.ai.openai.chat.max-retries: 3
+                spring.ai.openai.chat.timeout: 60s
+                """;
+        p = only(sdk("2.0.3", defaults)).retry();
+        assertThat(p.totalAttempts().value()).isEqualTo(2);
+        assertThat(p.totalAttempts().evidence()).startsWith(yml + ":1 (spring.ai.openai.chat.max-retries at " + yml
+                + ":3 equals the default");
+        assertThat(p.perTryTimeout().value()).isEqualTo(Duration.ofSeconds(60));
+        assertThat(only(sdk("2.0.0", defaults)).retry().perTryTimeout().value()).isEqualTo(Duration.ofSeconds(5));
+    }
+
+    @Test
+    void aTimeoutThatVersion201IgnoresIsANoteAndTheDefaultApplies() throws IOException {
+        SpringAiCollector.Result r = sdk("2.0.1", "spring.ai.openai.timeout: 5s\n");
+        assertThat(only(r).retry().perTryTimeout().value()).isEqualTo(Duration.ofSeconds(60));
+        assertThat(only(r).retry().perTryTimeout().source()).isEqualTo(Source.LIBRARY_DEFAULT);
+        assertThat(r.notes()).anyMatch(n -> n.startsWith("genai→openai: genai/src/main/resources/application.yml:1: "
+                + "spring.ai.openai.timeout does not apply: Spring AI 2.0.1 "));
+    }
+
+    @Test
+    void springAiRetrySettingsDoNotApplyToTheSdkAndSaySo() throws IOException {
+        SpringAiCollector.Result r = sdk("2.0.3", """
+                spring.ai.retry.max-attempts: 7
+                spring.ai.openai.chat.options.max-retries: 1
+                """);
+        assertThat(only(r).retry().totalAttempts().value()).isEqualTo(4);
+        assertThat(r.notes()).hasSize(3)
+                .anyMatch(n -> n.contains("application.yml:1: spring.ai.retry.max-attempts does not apply"))
+                .anyMatch(n -> n.contains("application.yml:2: spring.ai.openai.chat.options.max-retries does not apply"));
+    }
+
+    @Test
+    void anSdkPlaceholderIsUnknownAndAZeroTimeoutIsNone() throws IOException {
+        RetryPolicy p = only(sdk("2.0.3", """
+                spring.ai.openai.max-retries: ${RETRIES:1}
+                spring.ai.openai.timeout: 0
+                """)).retry();
+        assertThat(p.totalAttempts().isKnown()).isFalse();
+        assertThat(p.totalAttempts().evidence()).contains("is a placeholder (${RETRIES:1})");
+        assertThat(p.perTryTimeout().value()).isEqualTo(Durations.UNLIMITED);
     }
 }

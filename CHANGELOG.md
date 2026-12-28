@@ -13,6 +13,11 @@ the report format and the rules.
   service's edges. The value stays `LIBRARY_DEFAULT`; figures and severities do not change.
 - The versions come from the Maven module's POM and its parent, and from the Spring Cloud release train or Spring Boot
   version through the new `kb/versions/boms.yaml`. Gradle builds and Istio have no readable version, so nothing is said.
+- Spring AI's OpenAI starter from 2.0.0-M5 to 2.1.1 becomes an edge to `openai` with the retries of the OpenAI Java SDK
+  (#108): 4 tries of 60 s by default, jittered back-off from 500 ms to 8 s, on I/O errors, 408, 409, 429 and 5xx.
+  `max-retries` and `timeout` are read from `spring.ai.openai.chat` and `spring.ai.openai`. Settings that do not reach
+  the client (`spring.ai.retry.*`, the deprecated `chat.options`, the timeout in 2.0.1) are notes. Such services had a
+  PLM-C1 warning before.
 
 ## [0.5.0] - 2026-12-22
 
