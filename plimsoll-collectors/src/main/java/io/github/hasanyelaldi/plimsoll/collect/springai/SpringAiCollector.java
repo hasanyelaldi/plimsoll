@@ -38,6 +38,9 @@ import java.util.function.Function;
  * UNKNOWN (each tool round is another model call); its idempotency comes from an {@code operations} entry of the
  * hint, else UNKNOWN (the provider keeps no state, but the call is a POST and costs money).
  *
+ * <p>From 2.0.0-M5 on, the chat model calls the provider with the OpenAI Java SDK, whose client retries
+ * ({@link OpenAiSdk}, #108); {@code spring.ai.retry.*} does not apply there.
+ *
  * <p>Other model starters, other versions and versions that cannot be read from the POM are notes; their mechanism
  * stays a PLM-C1 detection. Gradle builds are not read.
  */
@@ -93,24 +96,34 @@ public final class SpringAiCollector {
                         + "parent; its calls to openai are not modelled");
                 continue;
             }
+            String at = "Spring AI " + version.get().text() + " (" + version.get().evidence() + ")";
+            if (OpenAiSdk.covers(version.get().text(), kb)) {
+                OpenAiSdk.Client sdk = OpenAiSdk.client(props, kb, version.get().text(), at);
+                String operation = OpenAiSdk.operation(kb);
+                external.add(provider);
+                edges.add(edge(service, provider, operation, hint, sdk.layer()));
+                sdk.notes().forEach(n -> notes.add(service + "→" + provider + ": " + n));
+                continue;
+            }
             Optional<DefaultsKb.Entry> versions = kb.lookup(KB, "openai.retry-template-versions");
             if (versions.isEmpty() || !List.of(versions.get().value().split(",")).contains(version.get().text())) {
                 notes.add(d.evidence() + ": Spring AI " + version.get().text() + " (" + version.get().evidence()
-                        + "): how its OpenAI chat model retries is not verified (from 2.0.0-M5 on it uses the "
-                        + "OpenAI Java SDK, which retries on its own); its calls to openai are not modelled");
+                        + "): how its OpenAI chat model retries is not verified for this version; its calls to "
+                        + "openai are not modelled");
                 continue;
             }
-            String at = "Spring AI " + version.get().text() + " (" + version.get().evidence() + ")";
             external.add(provider);
-            String operation = operation(kb);
-            edges.add(new Edge(service, provider, operation, idempotent(hint, provider, operation),
-                    Val.unknown("model calls per request: one, plus one per tool round"),
-                    List.of(layer(props, kb, at, versions.get()))));
+            edges.add(edge(service, provider, operation(kb), hint, layer(props, kb, at, versions.get())));
             notes.add(service + "→" + provider + ": " + at + ": OpenAiChatModel.call retries the request with the "
                     + "RetryTemplate; stream() does not retry, and tool calls run after each response, each tool round "
                     + "being another model call (" + versions.get().evidence() + ")");
         }
         return new Result(edges, external, notes, !edges.isEmpty());
+    }
+
+    private static Edge edge(String service, String provider, String operation, EdgesHint hint, Layer layer) {
+        return new Edge(service, provider, operation, idempotent(hint, provider, operation),
+                Val.unknown("model calls per request: one, plus one per tool round"), List.of(layer));
     }
 
     private static Optional<Value> version(MavenPom pom, Dependency d) {
@@ -243,11 +256,11 @@ public final class SpringAiCollector {
         return Val.explicit(parse.apply(p.get().text()), p.get().evidence());
     }
 
-    private static int integer(String text) {
+    static int integer(String text) {
         return Integer.parseInt(text.strip());
     }
 
-    private static Duration duration(String text) {
+    static Duration duration(String text) {
         return SpringDurations.parse(text.strip())
                 .orElseThrow(() -> new IllegalArgumentException("not a duration: " + text));
     }

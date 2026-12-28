@@ -178,6 +178,17 @@
         <artifactId>spring-ai-autoconfigure-retry</artifactId>
         <version>${spring-ai.version}</version>
       </dependency>
+      <!-- test scope: the OpenAI chat model on the OpenAI Java SDK, oracle for #108 -->
+      <dependency>
+        <groupId>org.springframework.ai</groupId>
+        <artifactId>spring-ai-openai</artifactId>
+        <version>${spring-ai.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springframework.ai</groupId>
+        <artifactId>spring-ai-autoconfigure-model-openai</artifactId>
+        <version>${spring-ai.version}</version>
+      </dependency>
       <dependency>
         <groupId>io.projectreactor</groupId>
         <artifactId>reactor-bom</artifactId>

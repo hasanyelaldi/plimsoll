@@ -124,7 +124,7 @@ No false positives were found.
 | A fallback makes a failure fail-open | `getOwnerDetails` answers empty visits; A1 counts fail-close by design | — |
 | A second breaker on one route | genai-service route: `genaiCircuitBreaker` inside `defaultCircuitBreaker`; the model holds one breaker per layer (ADR 0015), so the second one is a note | — |
 | Tool calls behind the model edge | `PetclinicTools` (`@Tool` methods, incl. `addOwnerToPetclinic` and `addPetToOwner`, two POSTs to customers-service) runs between model calls; a retry above `POST /chatclient` reruns them (hypothesis 3) | #110 (`later`) |
-| `stream()` and OpenAI from Spring AI 2.0.0-M5 on | petclinic uses `call()` on 2.0.0-M1, so neither applies; a streaming call does not retry, and from M5 OpenAI uses the OpenAI Java SDK, whose retries are not modelled (a note, and the C1 stays) | #108 (`later`) |
+| `stream()` and OpenAI from Spring AI 2.0.0-M5 on | petclinic uses `call()` on 2.0.0-M1, so neither applies; a streaming call does not retry, and the OpenAI Java SDK used from M5 on is modelled since #108 | #108 |
 
 The Coverage section of the report lists the files read for each of the 8 modules (the external `openai` has none), the layer kinds searched on each of the 8 edges (`spring-cloud-gateway` on routes, `http-client` on code edges, `spring-ai` on genai-service→openai; there is no edges hint and no Istio manifest) and the 17 sources not read (#23).
 

@@ -50,6 +50,15 @@ class ConfigPropsOracleTest {
     @EnableAutoConfiguration
     static class App {}
 
+    /** On the test classpath for the Spring AI oracles (#19, #108); the service of the fixture dump has no Spring AI. */
+    private static final String[] SPRING_AI = {
+            "org.springframework.ai.model.audio.observation.autoconfigure.AudioObservationAutoConfiguration",
+            "org.springframework.ai.model.chat.observation.autoconfigure.ChatObservationAutoConfiguration",
+            "org.springframework.ai.model.embedding.observation.autoconfigure.EmbeddingObservationAutoConfiguration",
+            "org.springframework.ai.model.image.observation.autoconfigure.ImageObservationAutoConfiguration",
+            "org.springframework.ai.model.tool.autoconfigure.ToolCallingAutoConfiguration",
+            "org.springframework.ai.retry.autoconfigure.SpringAiRetryAutoConfiguration"};
+
     private ConfigurableApplicationContext context;
     private String dump;
     private SpringProperties effective;
@@ -62,9 +71,7 @@ class ConfigPropsOracleTest {
                         AnnotationConfigReactiveWebApplicationContext.class))
                 .properties("spring.main.banner-mode=off", "spring.config.location=classpath:oracle/configprops-app.yml",
                         "spring.cloud.compatibility-verifier.enabled=false",
-                        // on the test classpath for SpringAiRetryOracleTest (#19); the fixture dump predates it
-                        "spring.autoconfigure.exclude="
-                                + "org.springframework.ai.retry.autoconfigure.SpringAiRetryAutoConfiguration")
+                        "spring.autoconfigure.exclude=" + String.join(",", SPRING_AI))
                 .run(args);
     }
 
