@@ -90,7 +90,8 @@ import java.util.stream.Stream;
  *       {@code .yaml.sample} / {@code .yml.sample} Kubernetes file counts as a workload manifest for them only.
  * </ul>
  *
- * <p>Every module is also searched for mechanisms no collector models ({@link Detector}); they become PLM-C1. Its
+ * <p>Every module is also searched for mechanisms no collector models ({@link Detector}), and so are
+ * Kubernetes manifests, NGINX and Kong configuration anywhere in the directory (#42); they become PLM-C1. Its
  * configuration that was not read (profiles, imports, other config files) is listed in {@link Result#unreadSources()}.
  * {@link Result#coverage()} also says, per service, which files were read and, per edge, which layer kinds were
  * searched for: Resilience4j and the HTTP client on edges from an edges hint, the HTTP client on edges found in
@@ -199,7 +200,8 @@ public final class ProjectCollector {
         List<Path> samples = new ArrayList<>();
         List<Path> httpRoutes = new ArrayList<>();
         List<Path> libraries = new ArrayList<>();
-        boolean labelled = walk(root, moduleRoots, libraries, manifests, kubernetes, samples, httpRoutes);
+        List<Path> proxies = new ArrayList<>();
+        boolean labelled = walk(root, moduleRoots, libraries, manifests, kubernetes, samples, httpRoutes, proxies);
         if (moduleRoots.isEmpty()) {
             throw new InvalidSpecException(dir + ": no service module found (a directory with " + EDGES_HINT
                     + ", src/main/resources/application.yml or a Spring Boot application in src/main/java)"
@@ -244,6 +246,12 @@ public final class ProjectCollector {
             m.props().unread().forEach(u -> unread.add(new UnreadSource(m.name(), u.kind(), u.reference(),
                     u.evidence())));
         }
+        Map<Path, String> moduleNames = new TreeMap<>();
+        modules.values().forEach(m -> moduleNames.put(m.root(), m.name()));
+        Detector.Deployment deployed = detector.detectDeployment(root,
+                Stream.concat(kubernetes.stream(), proxies.stream()).distinct().sorted().toList(), moduleNames);
+        detections.addAll(deployed.detections());
+        notes.addAll(deployed.notes());
 
         // defaults checked on another version than the module declares say so (#51, ADR 0025)
         Map<String, DefaultsKb> defaults = new TreeMap<>();
@@ -568,7 +576,7 @@ public final class ProjectCollector {
      * @return whether one of them has Istio data plane labels (ADR 0017)
      */
     private static boolean walk(Path root, List<Path> modules, List<Path> libraries, List<Path> manifests,
-            List<Path> kubernetes, List<Path> samples, List<Path> httpRoutes) {
+            List<Path> kubernetes, List<Path> samples, List<Path> httpRoutes, List<Path> proxies) {
         boolean[] labelled = {false};
         try {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
@@ -598,8 +606,16 @@ public final class ProjectCollector {
                             samples.add(file);
                         }
                     }
+                    if (attrs.isRegularFile() && name.matches(".*\\.conf(\\.template)?")
+                            && Detector.isProxyConfig(name, new String(Files.readAllBytes(file),
+                                    StandardCharsets.UTF_8))) {
+                        proxies.add(file);
+                    }
                     if (attrs.isRegularFile() && name.matches(".*\\.ya?ml") && !name.equals(EDGES_HINT)) {
                         String text = Files.readString(file, StandardCharsets.UTF_8);
+                        if (Detector.isProxyConfig(name, text)) {
+                            proxies.add(file);
+                        }
                         if (ISTIO_MARKERS.stream().anyMatch(text::contains)) {
                             manifests.add(file);
                         } else if (HTTP_ROUTE.matcher(text).find() && text.contains("gateway.networking.k8s.io/")) {

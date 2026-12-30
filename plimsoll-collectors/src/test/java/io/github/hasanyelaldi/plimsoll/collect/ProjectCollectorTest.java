@@ -318,6 +318,27 @@ class ProjectCollectorTest {
     }
 
     @Test
+    void proxyAndMeshFilesAreDetectedAnywhereAndChangeNoEdge() throws IOException { // #42
+        petclinic();
+        ProjectCollector.Result before = ProjectCollector.collect(dir);
+        write("deploy/nginx.conf", "http {\n  upstream o { server a; server b; }\n}\n");
+        write("deploy/kong.yml", "_format_version: \"3.0\"\nservices:\n  - name: vets\n");
+        write("deploy/profile.yaml", "apiVersion: linkerd.io/v1alpha2\nkind: ServiceProfile\nspec:\n"
+                + "  routes:\n    - isRetryable: true\n");
+        write("api-gateway/docker/nginx.conf", "proxy_read_timeout 5s;\n");
+        write(".cache/nginx.conf", "proxy_read_timeout 5s;\n");
+        ProjectCollector.Result r = ProjectCollector.collect(dir);
+        assertThat(r.detections()).extracting(Detection::service, Detection::mechanism, Detection::evidence)
+                .containsExactly(
+                        tuple("api-gateway", "NGINX proxy", "api-gateway/docker/nginx.conf:1"),
+                        tuple("deploy/kong.yml", "Kong Gateway", "deploy/kong.yml:3"),
+                        tuple("deploy/nginx.conf", "NGINX proxy", "deploy/nginx.conf:2"),
+                        tuple("deploy/profile.yaml", "Linkerd ServiceProfile", "deploy/profile.yaml:5"));
+        assertThat(r.graph()).isEqualTo(before.graph());
+        assertThat(r.notes()).isEqualTo(before.notes());
+    }
+
+    @Test
     void buildOutputAndHiddenDirectoriesAreSkipped() throws IOException {
         copy("projects/petclinic-gateway", "api-gateway");
         copy("istio/petclinic", "target/k8s");

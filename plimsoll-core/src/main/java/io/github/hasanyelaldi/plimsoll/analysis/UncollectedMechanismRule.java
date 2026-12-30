@@ -9,6 +9,7 @@ import java.util.TreeMap;
 
 /**
  * PLM-C1 Mechanism detected but not modelled: WARN. One finding per service and mechanism, listing every match.
+ * A match in a proxy or mesh file outside the service modules is located at that file.
  * A1 is an upper bound over the layers Plimsoll sees; a layer it misses makes the real amplification higher.
  */
 final class UncollectedMechanismRule {
@@ -30,8 +31,9 @@ final class UncollectedMechanismRule {
                     .map(d -> new UsedValue(service + " " + mechanism, d.pattern(), Source.EXPLICIT,
                             d.evidence() + "; " + d.source()))
                     .toList();
-            findings.add(new Finding(ID, Severity.WARN, service, mechanism + " detected, not modelled; edges from "
-                    + service + " may carry an unseen " + effects + " layer", values, List.of()));
+            findings.add(new Finding(ID, Severity.WARN, service, mechanism + " detected, not modelled; "
+                    + (matches.stream().allMatch(Detection::deployment) ? "calls it applies to"
+                            : "edges from " + service) + " may carry an unseen " + effects + " layer", values, List.of()));
         }));
         return findings;
     }

@@ -26,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -45,6 +46,9 @@ import javax.xml.stream.XMLStreamReader;
  * (its first occurrence). Types and annotations must resolve through the file's imports, a fully qualified name or
  * a wildcard import of their package. Nothing is resolved across files, so a mechanism behind a wrapper class in
  * another module is missed.
+ *
+ * <p>Files that configure a proxy or a mesh (Kubernetes objects, NGINX, Kong) are searched apart from the modules, see
+ * {@link #detectDeployment}.
  */
 public final class Detector {
 
@@ -57,7 +61,8 @@ public final class Detector {
     }
 
     public enum Kind {
-        DEPENDENCY("dependency"), ANNOTATION("annotation"), TYPE("type"), CALL("call"), CONFIG_KEY("config-key");
+        DEPENDENCY("dependency"), ANNOTATION("annotation"), TYPE("type"), CALL("call"), CONFIG_KEY("config-key"),
+        K8S_KIND("k8s-kind"), NGINX_DIRECTIVE("nginx-directive"), KONG_CONFIG("kong-config");
 
         private final String label;
 
@@ -83,6 +88,9 @@ public final class Detector {
     /** {@code implementation 'g:a:v'}, {@code implementation("g:a")}, {@code api "g:a"}. */
     private static final Pattern GRADLE_DEPENDENCY =
             Pattern.compile("^\\s*(\\w+)\\s*\\(?\\s*['\"]([^:'\"\\s]+):([^:'\"\\s]+)[:'\"]");
+
+    /** {@code <API group>/<Kind>#<field path>}. */
+    private static final Pattern K8S_PATTERN = Pattern.compile("[\\w.-]+/\\w+#\\w+(\\.\\w+)*");
 
     private final List<Mechanism> mechanisms;
 
@@ -118,7 +126,8 @@ public final class Detector {
             }
             Kind kind = Kind.of(text(m, "kind", where), where);
             String pattern = text(m, "pattern", where);
-            if (kind == Kind.CALL && !pattern.contains("#") || kind == Kind.DEPENDENCY && !pattern.contains(":")) {
+            if (kind == Kind.CALL && !pattern.contains("#") || kind == Kind.DEPENDENCY && !pattern.contains(":")
+                    || kind == Kind.K8S_KIND && !K8S_PATTERN.matcher(pattern).matches()) {
                 throw new InvalidSpecException(where + ": malformed " + kind.label + " pattern '" + pattern + "'");
             }
             String source = text(m, "source", where);
@@ -160,6 +169,78 @@ public final class Detector {
                     .ifPresent(p -> out.add(detection(service, m, p.evidence())));
         }
         return out.stream().sorted(Detection.ORDER).distinct().toList();
+    }
+
+    /** @param notes files that name a kind to look for but cannot be parsed */
+    public record Deployment(List<Detection> detections, List<String> notes) {}
+
+    /** Whether {@link #detectDeployment} reads this file as NGINX or Kong configuration. */
+    public static boolean isProxyConfig(String fileName, String text) {
+        return DeploymentFiles.isNginx(fileName, text) || DeploymentFiles.isKong(fileName, text);
+    }
+
+    /**
+     * Matches in files that configure a proxy or a mesh: at most one per pattern and YAML document or NGINX file. A
+     * file inside a service module belongs to that service, any other is located at its own path, as nothing in it is
+     * resolved to a service.
+     *
+     * @param files Kubernetes manifests and files {@link #isProxyConfig} accepts
+     * @param services the service of each module directory
+     */
+    public Deployment detectDeployment(Path root, List<Path> files, Map<Path, String> services) {
+        List<Detection> out = new ArrayList<>();
+        List<String> notes = new ArrayList<>();
+        for (Path file : files) {
+            String name = relative(root, file);
+            String text = read(file, name);
+            String fileName = file.getFileName().toString();
+            String at = name;
+            for (Path dir = file.getParent(); dir != null && dir.startsWith(root); dir = dir.getParent()) {
+                if (services.containsKey(dir)) {
+                    at = services.get(dir);
+                    break;
+                }
+            }
+            if (DeploymentFiles.isNginx(fileName, text)) {
+                List<DeploymentFiles.Directive> directives = DeploymentFiles.nginx(text);
+                for (Mechanism m : of(Kind.NGINX_DIRECTIVE)) {
+                    Optional<Integer> line = DeploymentFiles.nginxMatch(directives, m.pattern());
+                    if (line.isPresent()) {
+                        out.add(deployed(at, m, name + ":" + line.get()));
+                    }
+                }
+                continue;
+            }
+            boolean kong = DeploymentFiles.isKong(fileName, text);
+            List<Mechanism> searched = of(kong ? Kind.KONG_CONFIG : Kind.K8S_KIND).stream()
+                    .filter(m -> kong || text.contains(m.pattern().substring(0, m.pattern().indexOf('/') + 1)))
+                    .toList();
+            if (searched.isEmpty()) {
+                continue;
+            }
+            List<Node> docs;
+            try {
+                docs = YamlTree.parseAll(text, name);
+            } catch (InvalidSpecException e) {
+                notes.add(name + ": not searched for " + String.join(", ", searched.stream().map(Mechanism::mechanism)
+                        .distinct().sorted().toList()) + ": not plain YAML, such as a template (#42)");
+                continue;
+            }
+            for (Node doc : docs) {
+                for (Mechanism m : searched) {
+                    Optional<Integer> line = kong ? DeploymentFiles.kongMatch(doc, m.pattern())
+                            : DeploymentFiles.kubernetesMatch(doc, m.pattern());
+                    if (line.isPresent()) {
+                        out.add(deployed(at, m, name + ":" + line.get()));
+                    }
+                }
+            }
+        }
+        return new Deployment(out.stream().sorted(Detection.ORDER).distinct().toList(), List.copyOf(notes));
+    }
+
+    private static Detection deployed(String at, Mechanism m, String evidence) {
+        return new Detection(at, m.mechanism(), m.effect(), m.describe(), evidence, m.source(), true);
     }
 
     private List<Mechanism> of(Kind kind) {

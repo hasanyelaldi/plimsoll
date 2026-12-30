@@ -10,6 +10,15 @@
 #   type        fully qualified class or interface; it must resolve through the file's imports
 #   call        <import prefix>#<method>: a call of <method> in a file importing something under the prefix
 #   config-key  Spring property prefix (relaxed binding), in the service's application.yml
+#   k8s-kind    <API group>/<Kind>#<field path>: a Kubernetes object, of any version of the group, that sets the field;
+#               lists on the path are searched item by item
+#   nginx-directive  an NGINX directive in a *.conf or *.conf.template file; 'upstream' is an upstream block with two or
+#               more servers in use, which NGINX tries in turn on an error or a timeout unless told not to
+#   kong-config <field path> in a Kong declarative configuration (a YAML file with _format_version); a trailing '?'
+#               also matches an object without the field, whose default applies
+# The last three are searched in the whole directory (#42). A match inside a service module belongs to that service, any
+# other is located at its file. 0, false or an empty value is no match, nor is proxy_next_upstream off or
+# proxy_next_upstream_tries 1. A manifest that is not plain YAML, such as a Helm template, is a note.
 # effect: the kind of layer it can add (retry, timeout, breaker)
 #
 # Mechanisms Plimsoll collects (Resilience4j annotations and properties, Spring Cloud Gateway Retry, Spring Cloud
@@ -136,3 +145,93 @@
   kind: config-key
   pattern: spring.ai.retry
   source: https://docs.spring.io/spring-ai/reference/api/chat/openai-chat.html
+
+- mechanism: Spring Kafka redelivery
+  effect: retry
+  kind: type
+  pattern: org.springframework.kafka.listener.DefaultErrorHandler
+  source: https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html
+
+- mechanism: Spring Kafka redelivery
+  effect: retry
+  kind: annotation
+  pattern: org.springframework.kafka.annotation.RetryableTopic
+  source: https://docs.spring.io/spring-kafka/reference/retrytopic.html
+
+- mechanism: NGINX proxy
+  effect: retry
+  kind: nginx-directive
+  pattern: proxy_next_upstream
+  source: https://nginx.org/en/docs/http/ngx_http_proxy_module.html
+
+- mechanism: NGINX proxy
+  effect: retry
+  kind: nginx-directive
+  pattern: proxy_next_upstream_tries
+  source: https://nginx.org/en/docs/http/ngx_http_proxy_module.html
+
+- mechanism: NGINX proxy
+  effect: retry
+  kind: nginx-directive
+  pattern: upstream
+  source: https://nginx.org/en/docs/http/ngx_http_proxy_module.html
+
+- mechanism: NGINX proxy
+  effect: timeout
+  kind: nginx-directive
+  pattern: proxy_read_timeout
+  source: https://nginx.org/en/docs/http/ngx_http_proxy_module.html
+
+- mechanism: Kong Gateway
+  effect: retry
+  kind: kong-config
+  pattern: services.retries?
+  source: https://developer.konghq.com/gateway/entities/service/
+
+- mechanism: Kong Gateway
+  effect: timeout
+  kind: kong-config
+  pattern: services.read_timeout
+  source: https://developer.konghq.com/gateway/entities/service/
+
+- mechanism: Kong Gateway
+  effect: retry
+  kind: k8s-kind
+  pattern: configuration.konghq.com/KongIngress#proxy.retries
+  source: https://developer.konghq.com/kubernetes-ingress-controller/reference/custom-resources/
+
+- mechanism: Kong Gateway
+  effect: timeout
+  kind: k8s-kind
+  pattern: configuration.konghq.com/KongIngress#proxy.read_timeout
+  source: https://developer.konghq.com/kubernetes-ingress-controller/reference/custom-resources/
+
+- mechanism: Linkerd ServiceProfile
+  effect: retry
+  kind: k8s-kind
+  pattern: linkerd.io/ServiceProfile#spec.routes.isRetryable
+  source: https://linkerd.io/2-edge/reference/service-profiles/
+
+- mechanism: Linkerd ServiceProfile
+  effect: timeout
+  kind: k8s-kind
+  pattern: linkerd.io/ServiceProfile#spec.routes.timeout
+  source: https://linkerd.io/2-edge/reference/service-profiles/
+
+- mechanism: Envoy Gateway BackendTrafficPolicy
+  effect: retry
+  kind: k8s-kind
+  pattern: gateway.envoyproxy.io/BackendTrafficPolicy#spec.retry
+  source: https://gateway.envoyproxy.io/docs/api/extension_types/
+
+- mechanism: Envoy Gateway BackendTrafficPolicy
+  effect: timeout
+  kind: k8s-kind
+  pattern: gateway.envoyproxy.io/BackendTrafficPolicy#spec.timeout
+  source: https://gateway.envoyproxy.io/docs/api/extension_types/
+
+- mechanism: Envoy Gateway BackendTrafficPolicy
+  effect: breaker
+  kind: k8s-kind
+  pattern: gateway.envoyproxy.io/BackendTrafficPolicy#spec.circuitBreaker
+  source: https://gateway.envoyproxy.io/docs/api/extension_types/

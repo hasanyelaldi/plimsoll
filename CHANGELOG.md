@@ -18,6 +18,10 @@ the report format and the rules.
   `max-retries` and `timeout` are read from `spring.ai.openai.chat` and `spring.ai.openai`. Settings that do not reach
   the client (`spring.ai.retry.*`, the deprecated `chat.options`, the timeout in 2.0.1) are notes. Such services had a
   PLM-C1 warning before.
+- PLM-C1 also finds Spring Kafka redelivery (`DefaultErrorHandler`, `@RetryableTopic`), NGINX (`proxy_next_upstream`,
+  its tries, `proxy_read_timeout`, an upstream with two or more servers), Kong (declarative configuration,
+  `KongIngress`), Linkerd `ServiceProfile` and Envoy Gateway `BackendTrafficPolicy` (#42). A file outside every service
+  module is the finding's location. No figure changes, but a project with such files gets new warnings.
 
 ## [0.5.0] - 2026-12-22
 

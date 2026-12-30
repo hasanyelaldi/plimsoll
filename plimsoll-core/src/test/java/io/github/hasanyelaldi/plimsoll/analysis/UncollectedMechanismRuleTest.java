@@ -55,6 +55,14 @@ class UncollectedMechanismRuleTest {
     }
 
     @Test
+    void aProxyFileIsItsOwnLocationAndNamesNoService() { // #42
+        List<Finding> f = c1(List.of(new Detection("deploy/nginx.conf", "NGINX proxy", "retry",
+                "nginx-directive proxy_next_upstream", "deploy/nginx.conf:4", "https://nginx.org/", true)));
+        assertThat(f).extracting(Finding::location, Finding::detail).containsExactly(tuple("deploy/nginx.conf",
+                "NGINX proxy detected, not modelled; calls it applies to may carry an unseen retry layer"));
+    }
+
+    @Test
     void oneFindingPerServiceAndMechanismSortedByService() {
         List<Finding> f = c1(List.of(
                 retryable("payments", "payments/P.java:1"),
