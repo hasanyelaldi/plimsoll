@@ -139,4 +139,27 @@ class EdgesHintTest {
                 .isInstanceOf(InvalidSpecException.class)
                 .hasMessage("edges-hint.yaml:2: operations must be a list");
     }
+
+    /** #98 */
+    @Test
+    void aMethodEntryMayNameTheCircuitBreakerAroundIt() {
+        EdgesHint hint = EdgesHint.parse("""
+                service: gateway
+                methods:
+                  - method: p.C#a
+                    to: orders
+                    circuitBreaker: getOwnerDetails
+                  - { method: p.C#b, to: orders }
+                """, "edges-hint.yaml");
+        assertThat(hint.methods().get(0).circuitBreaker())
+                .isEqualTo(Val.explicit("getOwnerDetails", "edges-hint.yaml:5"));
+        assertThat(hint.methods().get(1).circuitBreaker()).isNull();
+        assertThatThrownBy(() -> EdgesHint.parse("""
+                service: gateway
+                methods:
+                  - { method: p.C#a, to: orders, circuitBreaker: " " }
+                """, "edges-hint.yaml"))
+                .isInstanceOf(InvalidSpecException.class)
+                .hasMessage("edges-hint.yaml:3: 'circuitBreaker' must not be blank");
+    }
 }

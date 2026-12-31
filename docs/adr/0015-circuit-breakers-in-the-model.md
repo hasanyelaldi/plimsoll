@@ -95,3 +95,7 @@ consecutive errors, and calls go on to the other hosts. It stays a collector not
   `resilience4j` layer of its own on that request's edge, outside the HTTP client. It tries once (oracle), so its
   position is `UNKNOWN` as for a gateway route without `Retry`, and its TimeLimiter is both the per-try and the
   overall timeout.
+- An edge of an `edges-hint.yaml` method entry gets such a layer too (#98). A run around the method is outside the layer
+  of the method's annotations, whose aspects run inside the call; a run written in the method is inside it. The entry's
+  `circuitBreaker: <id>` names the breaker of a run the scanner cannot follow, and wins over a run with another id,
+  which becomes a note. An id that code creates only on a blocking factory or with a group is not applied.

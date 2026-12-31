@@ -35,6 +35,7 @@ import java.util.TreeSet;
  *     idempotent: true                                # optional, UNKNOWN when absent
  *     fanout: 1                                       # optional: calls per request, UNKNOWN when absent
  *     client: webclient-loadbalanced                  # optional: the HTTP client the method calls through
+ *     circuitBreaker: getOwnerDetails                 # optional: the Spring Cloud CircuitBreaker id around it
  * operations:                                         # optional: facts about operations the service calls
  *   - to: customers-service
  *     operation: POST /owners                         # method and path as the callee maps it
@@ -44,6 +45,9 @@ import java.util.TreeSet;
  * <p>{@code client} is {@code webclient-loadbalanced} (a {@code @LoadBalanced WebClient.Builder} made with
  * {@code WebClient.builder()}) or {@code restclient} (made with {@code RestClient.builder()}, no load balancer).
  * Without it the edge has no HTTP client layer.
+ *
+ * <p>{@code circuitBreaker} is the id code gives a reactive Spring Cloud CircuitBreaker factory's {@code create},
+ * for a {@code run} around the method that the code scan cannot follow (#98).
  *
  * <p>{@code operations} overrides what the code gives for an operation reached without an annotated client method,
  * such as a gateway route: its {@code idempotent} is EXPLICIT and wins over the HTTP method's.
@@ -64,10 +68,11 @@ public record EdgesHint(String service, Val<Duration> deadline, Val<Boolean> ent
 
     /**
      * @param client   one of {@link #CLIENTS} with the line it is on, or null when absent
+     * @param circuitBreaker the id of the Spring Cloud CircuitBreaker around the method, or null when absent
      * @param evidence {@code file:line} of the entry
      */
     public record Hint(String className, String method, String to, String operation, Val<Boolean> idempotent,
-            Val<Integer> fanout, Val<String> client, String evidence) {
+            Val<Integer> fanout, Val<String> client, Val<String> circuitBreaker, String evidence) {
 
         public String qualifiedMethod() {
             return className + "#" + method;
@@ -79,7 +84,7 @@ public record EdgesHint(String service, Val<Duration> deadline, Val<Boolean> ent
     public static final Set<String> CLIENTS = Set.of("webclient-loadbalanced", "restclient");
 
     private static final Set<String> METHOD_KEYS =
-            Set.of("method", "to", "operation", "idempotent", "fanout", "client");
+            Set.of("method", "to", "operation", "idempotent", "fanout", "client", "circuitBreaker");
 
     /** @param displayName used in {@code file:line} evidence */
     public static EdgesHint load(Path file, String displayName) {
@@ -155,8 +160,18 @@ public record EdgesHint(String service, Val<Duration> deadline, Val<Boolean> ent
             }
             client = Val.explicit(name, file + ":" + cl.keyLine());
         }
+        Entry cb = m.entries().get("circuitBreaker");
+        Val<String> circuitBreaker = null;
+        if (cb != null) {
+            String id = string(cb, "circuitBreaker", file);
+            if (id.isBlank()) {
+                throw new InvalidSpecException(file + ":" + cb.keyLine() + ": 'circuitBreaker' must not be blank");
+            }
+            circuitBreaker = Val.explicit(id, file + ":" + cb.keyLine());
+        }
         return new Hint(method.substring(0, hash), method.substring(hash + 1), to,
-                op == null ? null : string(op, "operation", file), idempotent, fanout, client, file + ":" + m.line());
+                op == null ? null : string(op, "operation", file), idempotent, fanout, client, circuitBreaker,
+                file + ":" + m.line());
     }
 
     private static Val<Duration> deadline(MapNode top, String file) {

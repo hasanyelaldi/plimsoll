@@ -10,6 +10,7 @@ import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.PackageDeclaration;
 import com.github.javaparser.ast.body.CallableDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
+import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.Parameter;
 import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
@@ -62,10 +63,11 @@ public final class BreakerCallScanner {
      * @param to      last line of the wrapped expression
      * @param target  {@code T#method} the wrapped expression calls at its root ({@code T} fully qualified when an
      *                import or the package says so), or null
+     * @param method  {@code T#method} the {@code run} is written in, or null outside a method
      * @param wraps   the wrapped expression as written
      * @param fallback the fallback given to {@code run} as written, or null when there is none
      */
-    public record Wrap(String id, String create, String file, int from, int to, String target, String wraps,
+    public record Wrap(String id, String create, String file, int from, int to, String target, String method, String wraps,
             String fallback) {
 
         /** Whether a request at {@code evidence} ({@code file:line}) in {@code qualifiedMethod} is inside this run. */
@@ -81,15 +83,34 @@ public final class BreakerCallScanner {
                     // not a line: fall through to the method
                 }
             }
+            return targets(qualifiedMethod);
+        }
+
+        /** Whether the wrapped expression is a call of {@code qualifiedMethod}. */
+        public boolean targets(String qualifiedMethod) {
             return target != null && (qualifiedMethod.equals(target)
                     || !target.contains(".") && qualifiedMethod.endsWith("." + target));
         }
     }
 
-    public record Result(List<Wrap> wraps, List<String> notes) {
+    /**
+     * A {@code create} whose wrapped calls are not read.
+     *
+     * @param id       the id given to it, or null when it is not a string literal
+     * @param modelled false for a blocking factory and {@code create(id, group)}, whose breakers are not modelled;
+     *                 true when only the {@code run} was not found
+     * @param note     what the report says about it, starting with its {@code file:line}
+     */
+    public record Unread(String id, boolean modelled, String note) {}
+
+    public record Result(List<Wrap> wraps, List<Unread> unread) {
         public Result {
             wraps = List.copyOf(wraps);
-            notes = List.copyOf(notes);
+            unread = List.copyOf(unread);
+        }
+
+        public List<String> notes() {
+            return unread.stream().map(Unread::note).toList();
         }
     }
 
@@ -101,7 +122,7 @@ public final class BreakerCallScanner {
     private static final Set<String> TRANSFORMS = Set.of("transform", "transformDeferred", "as");
 
     private final List<Wrap> wraps = new ArrayList<>();
-    private final List<String> notes = new ArrayList<>();
+    private final List<Unread> unread = new ArrayList<>();
 
     private BreakerCallScanner() {}
 
@@ -136,7 +157,7 @@ public final class BreakerCallScanner {
                     new InvalidSpecException(file + ": cannot parse Java: " + result.getProblems().get(0).getMessage()));
             s.unit(cu, file);
         });
-        return new Result(s.wraps, s.notes);
+        return new Result(s.wraps, s.unread);
     }
 
     private void unit(CompilationUnit cu, String file) {
@@ -150,22 +171,24 @@ public final class BreakerCallScanner {
                 continue;
             }
             String at = at(file, create);
+            String id = create.getArgument(0) instanceof StringLiteralExpr s ? s.asString() : null;
             if (BLOCKING.contains(type.get())) {
-                notes.add(at + ": " + create + " on a blocking " + type.get()
-                        + " is not modelled; only the reactive factories are (#18)");
+                unread.add(new Unread(id, false, at + ": " + create + " on a blocking " + type.get()
+                        + " is not modelled; only the reactive factories are (#18)"));
                 continue;
             }
             if (!REACTIVE.contains(type.get())) {
                 continue;
             }
             if (create.getArguments().size() != 1) {
-                notes.add(at + ": " + create + " names a group; create(id, group) is not modelled");
+                unread.add(new Unread(id, false,
+                        at + ": " + create + " names a group; create(id, group) is not modelled"));
                 continue;
             }
-            String id = create.getArgument(0) instanceof StringLiteralExpr s ? s.asString() : null;
             List<MethodCallExpr> runs = runs(create);
             if (runs.isEmpty()) {
-                notes.add(at + ": " + create + " is not run where it is created; the calls it wraps are not known");
+                unread.add(new Unread(id, true,
+                        at + ": " + create + " is not run where it is created; the calls it wraps are not known"));
                 continue;
             }
             for (MethodCallExpr run : runs) {
@@ -176,7 +199,7 @@ public final class BreakerCallScanner {
                 String fallback = run.getArguments().size() > 1 && !run.getArgument(1).isNullLiteralExpr()
                         ? run.getArgument(1).toString() : null;
                 wraps.add(new Wrap(id, at, file, line(wrapped, true), line(wrapped, false), target(wrapped, cu),
-                        wrapped.toString(), fallback));
+                        method(run), wrapped.toString(), fallback));
             }
         }
     }
@@ -245,6 +268,20 @@ public final class BreakerCallScanner {
         }
         return receiverName(root.getScope().get()).flatMap(n -> declaredType(n, r))
                 .map(t -> qualified(t, cu) + "#" + r.getNameAsString()).orElse(null);
+    }
+
+    /** {@code T#method} of the named type's method {@code n} is in, through lambdas and anonymous classes. */
+    private static String method(Node n) {
+        String method = null;
+        for (Node a = n.getParentNode().orElse(null); a != null; a = a.getParentNode().orElse(null)) {
+            if (a instanceof MethodDeclaration m) {
+                method = m.getNameAsString();
+            }
+            if (a instanceof TypeDeclaration<?> t) {
+                return method == null ? null : t.getFullyQualifiedName().orElse(t.getNameAsString()) + "#" + method;
+            }
+        }
+        return null;
     }
 
     /** The name of {@code x} or {@code this.x}. */
