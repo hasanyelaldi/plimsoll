@@ -277,10 +277,14 @@ public final class ProjectCollector {
         List<GatewayCollector.Result> gateways = new ArrayList<>();
         for (Module m : sortedByPath(modules)) {
             DefaultsKb own = defaults.get(m.name());
+            Customizations customizations =
+                    CustomizerScanner.scan(root, m.root().resolve("src/main/java"), own).get(Factory.REACTIVE);
+            WrappedCalls wrapped = new WrappedCalls(BreakerCallScanner.scan(root, m.root().resolve("src/main/java")),
+                    SpringCloudCircuitBreakers.of(m.props(), customizations, own), own);
             if (m.hint() != null) {
                 hints.add(m.hint());
                 Resilience4jCollector.Result r4j = Resilience4jCollector.collect(root, m.root(), m.props(), m.hint(), own);
-                edges.addAll(r4j.edges());
+                edges.addAll(wrapped.aroundHinted(r4j.edges(), m.hint()));
                 r4j.edges().forEach(e -> searched.add(List.of("resilience4j", "http-client")));
                 r4j.notes().forEach(n -> notes.add(m.name() + ": " + n));
                 r4j.unmapped().forEach(u -> notes.add(m.name() + ": " + u + " is annotated but no "
@@ -289,8 +293,6 @@ public final class ProjectCollector {
                 httpLayers.putAll(http.layers());
                 http.notes().forEach(n -> notes.add(m.name() + ": " + n));
             }
-            Customizations customizations =
-                    CustomizerScanner.scan(root, m.root().resolve("src/main/java"), own).get(Factory.REACTIVE);
             if (GatewayCollector.configuresGateway(m.props())) {
                 GatewayCollector.Result gateway = GatewayCollector.collect(m.props(), m.name(), served, m.hint(),
                         customizations, own);
@@ -299,8 +301,6 @@ public final class ProjectCollector {
                 gateway.edges().forEach(e -> searched.add(List.of("spring-cloud-gateway")));
                 gateway.notes().forEach(n -> notes.add(m.name() + ": " + n));
             }
-            WrappedCalls wrapped = new WrappedCalls(BreakerCallScanner.scan(root, m.root().resolve("src/main/java")),
-                    SpringCloudCircuitBreakers.of(m.props(), customizations, own), own);
             HttpClientCollector.Discovered found = HttpClientCollector.discover(m.name(),
                     ClientCallScanner.scan(root, m.root().resolve("src/main/java")), modules.keySet(), m.hint(),
                     m.props(), own, wrapped::layersFor, springRetry(root, m.root()));

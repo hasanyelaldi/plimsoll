@@ -22,6 +22,10 @@ the report format and the rules.
   its tries, `proxy_read_timeout`, an upstream with two or more servers), Kong (declarative configuration,
   `KongIngress`), Linkerd `ServiceProfile` and Envoy Gateway `BackendTrafficPolicy` (#42). A file outside every service
   module is the finding's location. No figure changes, but a project with such files gets new warnings.
+- An `edges-hint.yaml` method entry may name the reactive Spring Cloud CircuitBreaker around it with `circuitBreaker:
+  <id>` (#98), for a `run` the code scan cannot follow. Runs the scan does follow now also reach the edges of method
+  entries. The layer tries once, so A1 does not change; its TimeLimiter is the per-try timeout, so such an edge can get
+  A2b findings.
 
 ## [0.5.0] - 2026-12-22
 
