@@ -6,6 +6,13 @@ the report format and the rules.
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-02
+
+How far a report can be trusted: a library default checked on another version than the project uses says so (ADR 0025),
+Spring AI's OpenAI retries through the OpenAI Java SDK are modelled, PLM-C1 finds more mechanisms outside the model, and
+`edges-hint.yaml` can name a circuit breaker the code scan cannot follow. The findings and figures on TrainTicket and
+petclinic do not change.
+
 ### Collectors
 
 - A library default checked on another major.minor version than the project uses says so (ADR 0025, #51): its evidence
@@ -26,6 +33,12 @@ the report format and the rules.
   <id>` (#98), for a `run` the code scan cannot follow. Runs the scan does follow now also reach the edges of method
   entries. The layer tries once, so A1 does not change; its TimeLimiter is the per-try timeout, so such an edge can get
   A2b findings.
+
+### Documentation
+
+- ADR 0025 (library versions); ADR 0015 covers breakers on hinted edges.
+- `findings/`: the TrainTicket and petclinic reports are regenerated. 39 Spring Cloud Gateway defaults on TrainTicket
+  (2.2, checked on 5.0) and 25 Resilience4j defaults on petclinic (2.3, checked on 2.4) now name the project's version.
 
 ## [0.5.0] - 2026-12-22
 
@@ -379,7 +392,8 @@ Library defaults are in `kb/defaults/`, one file per library, each entry with it
 - Java 21, Maven multi-module build, CI on every push and pull request (#1).
 - `release` profile for Maven Central through the Central Portal (#64).
 
-[Unreleased]: https://github.com/hasanyelaldi/plimsoll/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/hasanyelaldi/plimsoll/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.6.0
 [0.5.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.5.0
 [0.4.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.4.0
 [0.3.0]: https://github.com/hasanyelaldi/plimsoll/releases/tag/v0.3.0
