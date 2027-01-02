@@ -9167,273 +9167,273 @@ Limit: 10
 ### INFO PLM-A2b ts-gateway-service→ts-admin-basic-info-service
 
 - ts-admin-basic-info-service deadline = UNKNOWN [UNKNOWN: ts-admin-basic-info-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-admin-basic-info-service (ADR 0009)]
-- ts-gateway-service→ts-admin-basic-info-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-admin-basic-info-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-admin-basic-info-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route admin-basic-info (ts-gateway-service/src/main/resources/application.yml:16) or in default-filters]
 - **depends-on-unknown: ts-admin-basic-info-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-admin-order-service
 
 - ts-admin-order-service deadline = UNKNOWN [UNKNOWN: ts-admin-order-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-admin-order-service (ADR 0009)]
-- ts-gateway-service→ts-admin-order-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-admin-order-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-admin-order-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route admin-order (ts-gateway-service/src/main/resources/application.yml:21) or in default-filters]
 - **depends-on-unknown: ts-admin-order-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-admin-route-service
 
 - ts-admin-route-service deadline = UNKNOWN [UNKNOWN: ts-admin-route-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-admin-route-service (ADR 0009)]
-- ts-gateway-service→ts-admin-route-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-admin-route-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-admin-route-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route admin-route (ts-gateway-service/src/main/resources/application.yml:26) or in default-filters]
 - **depends-on-unknown: ts-admin-route-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-admin-travel-service
 
 - ts-admin-travel-service deadline = UNKNOWN [UNKNOWN: ts-admin-travel-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-admin-travel-service (ADR 0009)]
-- ts-gateway-service→ts-admin-travel-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-admin-travel-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-admin-travel-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route admin-travel (ts-gateway-service/src/main/resources/application.yml:31) or in default-filters]
 - **depends-on-unknown: ts-admin-travel-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-admin-user-service
 
 - ts-admin-user-service deadline = UNKNOWN [UNKNOWN: ts-admin-user-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-admin-user-service (ADR 0009)]
-- ts-gateway-service→ts-admin-user-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-admin-user-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-admin-user-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route admin-user (ts-gateway-service/src/main/resources/application.yml:36) or in default-filters]
 - **depends-on-unknown: ts-admin-user-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-assurance-service
 
 - ts-assurance-service deadline = UNKNOWN [UNKNOWN: ts-assurance-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-assurance-service (ADR 0009)]
-- ts-gateway-service→ts-assurance-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-assurance-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-assurance-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route assurance (ts-gateway-service/src/main/resources/application.yml:41) or in default-filters]
 - **depends-on-unknown: ts-assurance-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-auth-service (/api/v1/auth/**)
 
 - ts-auth-service deadline = UNKNOWN [UNKNOWN: ts-auth-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-auth-service (ADR 0009)]
-- ts-gateway-service→ts-auth-service (/api/v1/auth/**) layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-auth-service (/api/v1/auth/**) layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-auth-service (/api/v1/auth/**) layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route auth (ts-gateway-service/src/main/resources/application.yml:46) or in default-filters]
 - **depends-on-unknown: ts-auth-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-auth-service (/api/v1/users/**)
 
 - ts-auth-service deadline = UNKNOWN [UNKNOWN: ts-auth-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-auth-service (ADR 0009)]
-- ts-gateway-service→ts-auth-service (/api/v1/users/**) layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-auth-service (/api/v1/users/**) layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-auth-service (/api/v1/users/**) layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route auth-user (ts-gateway-service/src/main/resources/application.yml:51) or in default-filters]
 - **depends-on-unknown: ts-auth-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-avatar-service
 
 - ts-avatar-service deadline = UNKNOWN [UNKNOWN: ts-avatar-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-avatar-service (ADR 0009)]
-- ts-gateway-service→ts-avatar-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-avatar-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-avatar-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route avatar (ts-gateway-service/src/main/resources/application.yml:56) or in default-filters]
 - **depends-on-unknown: ts-avatar-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-basic-service
 
 - ts-basic-service deadline = UNKNOWN [UNKNOWN: ts-basic-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-basic-service (ADR 0009)]
-- ts-gateway-service→ts-basic-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-basic-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-basic-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route basic (ts-gateway-service/src/main/resources/application.yml:61) or in default-filters]
 - **depends-on-unknown: ts-basic-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-cancel-service
 
 - ts-cancel-service deadline = UNKNOWN [UNKNOWN: ts-cancel-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-cancel-service (ADR 0009)]
-- ts-gateway-service→ts-cancel-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-cancel-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-cancel-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route cancel (ts-gateway-service/src/main/resources/application.yml:66) or in default-filters]
 - **depends-on-unknown: ts-cancel-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-config-service
 
 - ts-config-service deadline = UNKNOWN [UNKNOWN: ts-config-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-config-service (ADR 0009)]
-- ts-gateway-service→ts-config-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-config-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-config-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route config (ts-gateway-service/src/main/resources/application.yml:71) or in default-filters]
 - **depends-on-unknown: ts-config-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-consign-price-service
 
 - ts-consign-price-service deadline = UNKNOWN [UNKNOWN: ts-consign-price-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-consign-price-service (ADR 0009)]
-- ts-gateway-service→ts-consign-price-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-consign-price-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-consign-price-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route consign-price (ts-gateway-service/src/main/resources/application.yml:76) or in default-filters]
 - **depends-on-unknown: ts-consign-price-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-consign-service
 
 - ts-consign-service deadline = UNKNOWN [UNKNOWN: ts-consign-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-consign-service (ADR 0009)]
-- ts-gateway-service→ts-consign-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-consign-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-consign-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route consign (ts-gateway-service/src/main/resources/application.yml:81) or in default-filters]
 - **depends-on-unknown: ts-consign-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-contacts-service
 
 - ts-contacts-service deadline = UNKNOWN [UNKNOWN: ts-contacts-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-contacts-service (ADR 0009)]
-- ts-gateway-service→ts-contacts-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-contacts-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-contacts-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route contacts (ts-gateway-service/src/main/resources/application.yml:86) or in default-filters]
 - **depends-on-unknown: ts-contacts-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-execute-service
 
 - ts-execute-service deadline = UNKNOWN [UNKNOWN: ts-execute-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-execute-service (ADR 0009)]
-- ts-gateway-service→ts-execute-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-execute-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-execute-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route execute (ts-gateway-service/src/main/resources/application.yml:91) or in default-filters]
 - **depends-on-unknown: ts-execute-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-food-service
 
 - ts-food-service deadline = UNKNOWN [UNKNOWN: ts-food-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-food-service (ADR 0009)]
-- ts-gateway-service→ts-food-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-food-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-food-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route food (ts-gateway-service/src/main/resources/application.yml:96) or in default-filters]
 - **depends-on-unknown: ts-food-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-inside-payment-service
 
 - ts-inside-payment-service deadline = UNKNOWN [UNKNOWN: ts-inside-payment-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-inside-payment-service (ADR 0009)]
-- ts-gateway-service→ts-inside-payment-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-inside-payment-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-inside-payment-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route inside-payment (ts-gateway-service/src/main/resources/application.yml:101) or in default-filters]
 - **depends-on-unknown: ts-inside-payment-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-notification-service
 
 - ts-notification-service deadline = UNKNOWN [UNKNOWN: ts-notification-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-notification-service (ADR 0009)]
-- ts-gateway-service→ts-notification-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-notification-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-notification-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route notification (ts-gateway-service/src/main/resources/application.yml:106) or in default-filters]
 - **depends-on-unknown: ts-notification-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-order-other-service
 
 - ts-order-other-service deadline = UNKNOWN [UNKNOWN: ts-order-other-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-order-other-service (ADR 0009)]
-- ts-gateway-service→ts-order-other-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-order-other-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-order-other-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route order-other (ts-gateway-service/src/main/resources/application.yml:111) or in default-filters]
 - **depends-on-unknown: ts-order-other-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-order-service
 
 - ts-order-service deadline = UNKNOWN [UNKNOWN: ts-order-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-order-service (ADR 0009)]
-- ts-gateway-service→ts-order-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-order-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-order-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route order (ts-gateway-service/src/main/resources/application.yml:116) or in default-filters]
 - **depends-on-unknown: ts-order-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-payment-service
 
 - ts-payment-service deadline = UNKNOWN [UNKNOWN: ts-payment-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-payment-service (ADR 0009)]
-- ts-gateway-service→ts-payment-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-payment-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-payment-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route payment (ts-gateway-service/src/main/resources/application.yml:121) or in default-filters]
 - **depends-on-unknown: ts-payment-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-preserve-other-service
 
 - ts-preserve-other-service deadline = UNKNOWN [UNKNOWN: ts-preserve-other-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-preserve-other-service (ADR 0009)]
-- ts-gateway-service→ts-preserve-other-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-preserve-other-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-preserve-other-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route preserve-other (ts-gateway-service/src/main/resources/application.yml:126) or in default-filters]
 - **depends-on-unknown: ts-preserve-other-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-preserve-service
 
 - ts-preserve-service deadline = UNKNOWN [UNKNOWN: ts-preserve-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-preserve-service (ADR 0009)]
-- ts-gateway-service→ts-preserve-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-preserve-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-preserve-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route preserve (ts-gateway-service/src/main/resources/application.yml:131) or in default-filters]
 - **depends-on-unknown: ts-preserve-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-price-service
 
 - ts-price-service deadline = UNKNOWN [UNKNOWN: ts-price-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-price-service (ADR 0009)]
-- ts-gateway-service→ts-price-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-price-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-price-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route price (ts-gateway-service/src/main/resources/application.yml:136) or in default-filters]
 - **depends-on-unknown: ts-price-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-rebook-service
 
 - ts-rebook-service deadline = UNKNOWN [UNKNOWN: ts-rebook-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-rebook-service (ADR 0009)]
-- ts-gateway-service→ts-rebook-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-rebook-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-rebook-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route rebook (ts-gateway-service/src/main/resources/application.yml:141) or in default-filters]
 - **depends-on-unknown: ts-rebook-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-route-plan-service
 
 - ts-route-plan-service deadline = UNKNOWN [UNKNOWN: ts-route-plan-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-route-plan-service (ADR 0009)]
-- ts-gateway-service→ts-route-plan-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-route-plan-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-route-plan-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route route-plan (ts-gateway-service/src/main/resources/application.yml:146) or in default-filters]
 - **depends-on-unknown: ts-route-plan-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-route-service
 
 - ts-route-service deadline = UNKNOWN [UNKNOWN: ts-route-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-route-service (ADR 0009)]
-- ts-gateway-service→ts-route-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-route-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-route-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route route (ts-gateway-service/src/main/resources/application.yml:151) or in default-filters]
 - **depends-on-unknown: ts-route-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-seat-service
 
 - ts-seat-service deadline = UNKNOWN [UNKNOWN: ts-seat-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-seat-service (ADR 0009)]
-- ts-gateway-service→ts-seat-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-seat-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-seat-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route seat (ts-gateway-service/src/main/resources/application.yml:156) or in default-filters]
 - **depends-on-unknown: ts-seat-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-security-service
 
 - ts-security-service deadline = UNKNOWN [UNKNOWN: ts-security-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-security-service (ADR 0009)]
-- ts-gateway-service→ts-security-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-security-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-security-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route security (ts-gateway-service/src/main/resources/application.yml:161) or in default-filters]
 - **depends-on-unknown: ts-security-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-station-food-service
 
 - ts-station-food-service deadline = UNKNOWN [UNKNOWN: ts-station-food-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-station-food-service (ADR 0009)]
-- ts-gateway-service→ts-station-food-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-station-food-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-station-food-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route station-food (ts-gateway-service/src/main/resources/application.yml:166) or in default-filters]
 - **depends-on-unknown: ts-station-food-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-station-service
 
 - ts-station-service deadline = UNKNOWN [UNKNOWN: ts-station-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-station-service (ADR 0009)]
-- ts-gateway-service→ts-station-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-station-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-station-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route station (ts-gateway-service/src/main/resources/application.yml:171) or in default-filters]
 - **depends-on-unknown: ts-station-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-train-food-service
 
 - ts-train-food-service deadline = UNKNOWN [UNKNOWN: ts-train-food-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-train-food-service (ADR 0009)]
-- ts-gateway-service→ts-train-food-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-train-food-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-train-food-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route train-food (ts-gateway-service/src/main/resources/application.yml:176) or in default-filters]
 - **depends-on-unknown: ts-train-food-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-train-service
 
 - ts-train-service deadline = UNKNOWN [UNKNOWN: ts-train-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-train-service (ADR 0009)]
-- ts-gateway-service→ts-train-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-train-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-train-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route train (ts-gateway-service/src/main/resources/application.yml:181) or in default-filters]
 - **depends-on-unknown: ts-train-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-travel-plan-service
 
 - ts-travel-plan-service deadline = UNKNOWN [UNKNOWN: ts-travel-plan-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-travel-plan-service (ADR 0009)]
-- ts-gateway-service→ts-travel-plan-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-travel-plan-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-travel-plan-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route travel-plan (ts-gateway-service/src/main/resources/application.yml:191) or in default-filters]
 - **depends-on-unknown: ts-travel-plan-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-travel-service
 
 - ts-travel-service deadline = UNKNOWN [UNKNOWN: ts-travel-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-travel-service (ADR 0009)]
-- ts-gateway-service→ts-travel-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-travel-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-travel-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route travel (ts-gateway-service/src/main/resources/application.yml:196) or in default-filters]
 - **depends-on-unknown: ts-travel-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-travel2-service
 
 - ts-travel2-service deadline = UNKNOWN [UNKNOWN: ts-travel2-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-travel2-service (ADR 0009)]
-- ts-gateway-service→ts-travel2-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-travel2-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-travel2-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route travel2 (ts-gateway-service/src/main/resources/application.yml:186) or in default-filters]
 - **depends-on-unknown: ts-travel2-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-user-service
 
 - ts-user-service deadline = UNKNOWN [UNKNOWN: ts-user-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-user-service (ADR 0009)]
-- ts-gateway-service→ts-user-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-user-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-user-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route user (ts-gateway-service/src/main/resources/application.yml:201) or in default-filters]
 - **depends-on-unknown: ts-user-service deadline**
 
 ### INFO PLM-A2b ts-gateway-service→ts-verification-code-service
 
 - ts-verification-code-service deadline = UNKNOWN [UNKNOWN: ts-verification-code-service has no edges hint; set 'deadline:' in the edges-hint.yaml of ts-verification-code-service (ADR 0009)]
-- ts-gateway-service→ts-verification-code-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java]
+- ts-gateway-service→ts-verification-code-service layer 1 (spring-cloud-gateway) perTryTimeout = unlimited [LIBRARY_DEFAULT: spring.cloud.gateway.httpclient.response-timeout not set; spring-cloud-gateway 5.0.0, 5.0.3 default (verified by oracle), https://github.com/spring-cloud/spring-cloud-gateway/blob/v5.0.3/spring-cloud-gateway-server-webflux/src/main/java/org/springframework/cloud/gateway/config/HttpClientProperties.java; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12)]
 - ts-gateway-service→ts-verification-code-service layer 1 (spring-cloud-gateway) totalAttempts = 1 [EXPLICIT: no Retry filter on route verification-code (ts-gateway-service/src/main/resources/application.yml:206) or in default-filters]
 - **depends-on-unknown: ts-verification-code-service deadline**
 
@@ -11095,6 +11095,7 @@ Istio manifests: deployment/fault-inject-deployment/destination-rule-fault.yaml,
 - ts-gateway-service: entry, Spring Cloud Gateway routing to ts-admin-basic-info-service, ts-admin-order-service, ts-admin-route-service, ts-admin-travel-service, ts-admin-user-service, ts-assurance-service, ts-auth-service, ts-avatar-service, ts-basic-service, ts-cancel-service, ts-config-service, ts-consign-price-service, ts-consign-service, ts-contacts-service, ts-execute-service, ts-food-service, ts-inside-payment-service, ts-notification-service, ts-order-other-service, ts-order-service, ts-payment-service, ts-preserve-other-service, ts-preserve-service, ts-price-service, ts-rebook-service, ts-route-plan-service, ts-route-service, ts-seat-service, ts-security-service, ts-station-food-service, ts-station-service, ts-train-food-service, ts-train-service, ts-travel-plan-service, ts-travel-service, ts-travel2-service, ts-user-service, ts-verification-code-service (ADR 0009)
 - ts-gateway-service: no Istio layer on its calls; its workloads (deployment/kubernetes-manifests/quickstart-k8s/yamls/deploy.yaml.sample:781 Deployment ts-gateway-service, deployment/kubernetes-manifests/quickstart-k8s/yamls/sw_deploy.yaml.sample:1249 Deployment ts-gateway-service) are only in deployment variants without an Istio manifest; the Istio manifests come with deployment/kubernetes-manifests/k8s-with-istio (#49)
 - ts-gateway-service: routes read from the legacy prefix spring.cloud.gateway.*; Spring Cloud Gateway 5 reads spring.cloud.gateway.server.webflux.*
+- ts-gateway-service: spring-cloud-gateway defaults were checked on 5.0; the project uses spring-cloud-gateway 2.2, pom.xml:157 (spring-cloud-dependencies Hoxton.SR12), where they may differ (#51)
 - ts-gateway-service: ts-gateway-service/src/main/resources/application.yml:101: route inside-payment goes to lb://${INSIDE_PAYMENT_SERVICE_HOST:ts-inside-payment-service}; the callee is ts-inside-payment-service, the placeholder default; setting INSIDE_PAYMENT_SERVICE_HOST changes it
 - ts-gateway-service: ts-gateway-service/src/main/resources/application.yml:106: route notification goes to lb://${NOTIFICATION_SERVICE_HOST:ts-notification-service}; the callee is ts-notification-service, the placeholder default; setting NOTIFICATION_SERVICE_HOST changes it
 - ts-gateway-service: ts-gateway-service/src/main/resources/application.yml:111: route order-other goes to lb://${ORDER_OTHER_SERVICE_HOST:ts-order-other-service}; the callee is ts-order-other-service, the placeholder default; setting ORDER_OTHER_SERVICE_HOST changes it

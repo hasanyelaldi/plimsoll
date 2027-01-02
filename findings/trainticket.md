@@ -7,7 +7,7 @@ Issue #28. Testbed choice: ADR 0005 (secondary testbed). The full generated repo
 | Input | Value |
 | --- | --- |
 | FudanSELab/train-ticket | `313886e99befb94be6cd45f085c98e0019f59829` (1 Nov 2022), Spring Boot 2.x, Spring Cloud Hoxton.SR12 |
-| Plimsoll | `40205f9` (main after #46); report regenerated after #24 (A3 reads retry conditions, ADR 0014), #55, #131, #137 and #49 (main after #148), same command |
+| Plimsoll | `40205f9` (main after #46); report regenerated after #24 (A3 reads retry conditions, ADR 0014), #55, #131, #137, #49 and #51 (`a40d679`, main after #157), same command |
 
 ```bash
 git clone https://github.com/FudanSELab/train-ticket.git
@@ -49,7 +49,7 @@ After #37 (client calls in code) the findings are unchanged; the report gains 14
 | Istio `totalAttempts` | 3 | `LIBRARY_DEFAULT` | no VirtualService for the host; Istio 1.31 default, attempts 2 + 1 (`kb/defaults/istio.yaml`, verified by doc) |
 | Istio `backoff`, `jitter` | 25 ms, true | `LIBRARY_DEFAULT` | same KB entries; Envoy's fully jittered back-off |
 | Istio `multiplier`, `maxBackoff` | `UNKNOWN` | | Envoy's back-off has no fixed multiplier or cap on the minimum wait |
-| Gateway `perTryTimeout` | unlimited | `LIBRARY_DEFAULT` | `response-timeout` not set; Gateway 5.0.x default (`GatewayTimeoutOracleTest`). TrainTicket runs Gateway 2.2.x (Hoxton); the KB has no entry for that version and does not check versions yet, as for the Retry defaults |
+| Gateway `perTryTimeout` | unlimited | `LIBRARY_DEFAULT` | `response-timeout` not set; Gateway 5.0.x default (`GatewayTimeoutOracleTest`). TrainTicket runs Gateway 2.2.x (Hoxton); the KB has no entry for that version; since #51 the evidence and a note say so |
 | Istio `perTryTimeout`, route timeout | unlimited | `LIBRARY_DEFAULT` | no VirtualService, so no route timeout (Istio 1.31 reference: "default is disabled") and the per-try timeout falls back to it |
 | `idempotent` (34 routes) | false | `LIBRARY_DEFAULT` | a `POST` mapping of the callee reached by the route, e.g. `OrderController.java:37`; RFC 9110 (ADR 0008) |
 | Callee names | e.g. `ts-order-service` | placeholder default | `lb://${ORDER_SERVICE_HOST:ts-order-service}`; a note says setting the variable changes the callee (#46) |
@@ -157,6 +157,17 @@ The 12 requests still unresolved build the URL in `if` / `else` branches (a loca
 | 34 A3 `INFO` gone | correct | They were the gateway's POST routes under the Istio default (A3 `INFO` 97 → 63). |
 | Still mixed | limitation | The code edges between other services still get the 2021 mesh's default, although the current code is deployed by `quickstart-k8s`, without Istio. Only the services that no variant with Istio deploys leave the mesh; choosing one variant (`--manifests`) was considered and left out of ADR 0024. |
 
+## Library versions and new detectors (#51, #42)
+
+Regenerated on `a40d679` with the same command. **Result: 12 error, 159 warn, 565 info, unchanged.** No figure or severity moved; the only differences are version marks.
+
+| Check | Verdict | Notes |
+| --- | --- | --- |
+| Gateway defaults marked (#51) | correct | All 39 values taken from a Spring Cloud Gateway 5.0 default now say that the project uses 2.2, from the Hoxton.SR12 import at `pom.xml:157` ([ADR 0025](../docs/adr/0025-library-versions.md)), and one note for `ts-gateway-service` says the defaults may differ. |
+| Istio defaults not marked | limitation | The 2182 values from Istio 1.31 defaults carry no mark: the manifests do not say which Istio version runs. |
+| No new PLM-C1 (#42) | correct | `ts-ui-dashboard/nginx.conf` has one `proxy_pass` to one host, no `proxy_next_upstream` or `proxy_read_timeout` and no `upstream` block. There is no Kafka, Kong, Linkerd or Envoy Gateway configuration. |
+| RabbitMQ listeners | not searched | `RabbitReceive` in ts-notification-service and ts-delivery-service; queue consumers are out of scope, and no detector looks for `@RabbitListener`. |
+
 ## Gaps (false negatives)
 
 | Gap | Where in TrainTicket | Follow-up |
@@ -164,7 +175,7 @@ The 12 requests still unresolved build the URL in `if` / `else` branches (a loca
 | Service-to-service calls in code are not edges | `RestTemplate` calls in 70 files, e.g. preserve → order, seat, travel, …; since #55 128 of them are edges, 12 built in branches or from parameters stay notes | #37, #55 (fixed) |
 | A1 sums code edges of different request handlers | travel-plan → route-plan from three handlers | #131 (fixed by ADR 0022) |
 | Ribbon retries of `@LoadBalanced` RestTemplate | every code edge's http-client layer is `UNKNOWN` | #51, #130 |
-| Version of the libraries | Gateway 2.2.x (Hoxton) and Istio `v1alpha3`, while the KB covers Gateway 5.0.0 and Istio 1.31 | #51 |
+| Version of the libraries | Gateway 2.2.x (Hoxton) and Istio `v1alpha3`, while the KB covers Gateway 5.0.0 and Istio 1.31 | #51 (the Gateway mismatch is reported; the Istio version is not read) |
 | Manifests of several deployments mixed | `k8s-with-istio` (2021) and `quickstart-k8s` (2022) | #49 (fixed for services no variant with Istio deploys) |
 | Modules that are not services | `old-docs/Json2Shiviz`, `old-docs/Lib/ms-monitoring-core`, `ts-common` (a library); since #50 directories with code and no Spring Boot application, hint or config file are notes | #50 (fixed) |
 
@@ -172,4 +183,4 @@ The 12 requests still unresolved build the URL in `if` / `else` branches (a loca
 
 - The Istio collector works end to end on real manifests. It skips gateway-bound VirtualServices, notes namespace-less short hosts and routes no edge calls, and applies the sourced mesh default everywhere else.
 - The run found a real collector bug (placeholders in route URIs, #46), now fixed, and an A1 modelling flaw with alternative routes (#48), now fixed by ADR 0012.
-- The largest risk on a real repository is not the math but the input: several deployment variants in one repository (#49, partly addressed by ADR 0024), and library versions other than the ones the KB was checked against (#51).
+- The largest risk on a real repository is not the math but the input: several deployment variants in one repository (#49, partly addressed by ADR 0024), and library versions other than the ones the KB was checked against (reported since #51 for Maven projects, not resolved).
